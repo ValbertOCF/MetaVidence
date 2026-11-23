@@ -1,9 +1,12 @@
 ## Builds the static shinylive (WebAssembly) version of MetaVidence.
-## Output: ./docs, ready to publish on GitHub Pages / Netlify.
+## Output: ./docs, published on Cloudflare Pages (metavidence.com) with
+##   npx wrangler pages deploy docs --project-name metavidence-teste --branch main
+## GitHub Pages is no longer used: it cached files for 10 minutes and reset every
+## file's ETag on each push, so returning visitors re-downloaded ~130 MB.
 ##
-## shinylive::export() WIPES docs/ on every run, so anything that is not part of
-## the export has to be re-applied here. Two things depend on that:
-##   1. docs/CNAME       : without it the metavidence.com domain goes down
+## shinylive::export() rewrites docs/ on every run, so anything that is not part
+## of the export has to be re-applied here:
+##   1. docs/_headers     : Cloudflare cache rules (see below)
 ##   2. the loading screen : the generated index.html has none, and the visitor
 ##                           would stare at a blank page for 30 to 60 seconds
 ##   3. docs/favicon.svg   : the tab icon, which the app cannot set from inside
@@ -32,8 +35,31 @@ start <- Sys.time()
 shinylive::export(app_dir, out_dir, quiet = FALSE)
 cat("\nelapsed:", round(as.numeric(difftime(Sys.time(), start, units = "mins")), 1), "min\n")
 
-## ---- 1. dominio personalizado -------------------------------------------
-writeLines(domain, file.path(out_dir, "CNAME"))
+## ---- 1. cache rules -------------------------------------------------------
+## The domain itself is attached in the Cloudflare dashboard (Pages > Custom
+## domains), so no CNAME file is written any more.
+unlink(file.path(out_dir, "CNAME"))
+
+## Cache rules for Cloudflare Pages (GitHub Pages ignores this file). Package
+## archives carry their version in the file name, so a new version is a new URL
+## and they can be cached for a year. The R runtime and shinylive's own files
+## keep their names across upgrades, so they get short lifetimes: a returning
+## visitor never runs a stale shinylive.js against newer chunks for more than an
+## hour. The rules never overlap, because Cloudflare joins the values of every
+## rule that matches a path.
+writeLines(c(
+  "/shinylive/webr/packages/*",
+  "  Cache-Control: public, max-age=31536000, immutable",
+  "",
+  "/shinylive/webr/vfs/*",
+  "  Cache-Control: public, max-age=86400",
+  "",
+  "/shinylive/webr/:file",
+  "  Cache-Control: public, max-age=86400",
+  "",
+  "/shinylive/:file",
+  "  Cache-Control: public, max-age=3600"
+), file.path(out_dir, "_headers"))
 
 
 ## ---- 2. loading screen, tab title and tab icon --------------------------
@@ -90,7 +116,7 @@ if (!grepl("mv-boot", index, fixed = TRUE)) {
 writeLines(index, index_path)
 
 ## ---- 3. tutorial pages ---------------------------------------------------
-## Same reason as the CNAME: the export wipes docs/ entirely, so the tutorials
+## Same reason as the cache rules: the export rewrites docs/, so the tutorials
 ## have to be put back here rather than by hand.
 achar_quarto <- function() {
   no_path <- Sys.which("quarto")
@@ -164,7 +190,9 @@ writeLines(c("User-agent: *", "Allow: /", "",
 paginas <- unlist(lapply(idiomas, function(idioma) {
   html <- sort(list.files(file.path(destino_tutoriais, idioma), pattern = "[.]html$"))
   html <- setdiff(html, "404.html")
-  paste0("https://", domain, "/tutorials/", idioma, "/", sub("^index[.]html$", "", html))
+  ## Cloudflare Pages serves pages without the .html extension and redirects
+  ## the .html form, so the sitemap lists the final addresses.
+  paste0("https://", domain, "/tutorials/", idioma, "/", sub("[.]html$", "", sub("^index[.]html$", "", html)))
 }))
 urls <- unique(c(paste0("https://", domain, "/"), paste0("https://", domain, "/tutorials/"), paginas))
 writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
@@ -176,7 +204,7 @@ writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
 ## ---- verificacao --------------------------------------------------------
 final <- paste(readLines(index_path, warn = FALSE), collapse = "\n")
 cat("\npost-export checks\n")
-cat("  CNAME          :", readLines(file.path(out_dir, "CNAME"), warn = FALSE), "\n")
+cat("  _headers       :", if (file.exists(file.path(out_dir, "_headers"))) "written" else "MISSING", "\n")
 cat("  <title>        :", sub('.*<title>([^<]*)</title>.*', '\\1', final), "\n")
 cat("  favicon        :",
     if (file.exists(file.path(out_dir, "favicon.svg")) &&

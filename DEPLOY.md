@@ -14,24 +14,23 @@ Um comando só. O script já faz tudo:
 
 1. copia `app.R`, `easymeta.css` e `easymeta.js` para `shinylive_app/`;
 2. exporta `shinylive_app/` para `docs/`;
-3. **recria o `docs/CNAME`** (`metavidence.com`);
+3. **grava o `docs/_headers`**, as regras de cache do Cloudflare;
 4. **injeta a tela de carregamento** e troca o `<title>` para `MetaVidence`;
 5. confere os quatro itens e imprime o resultado.
 
 A primeira execução baixa ~130 MB de pacotes WebAssembly (~2 min). As
 seguintes usam o cache e levam segundos.
 
-> **Por que os passos 3 e 4 existem.** O `shinylive::export()` **limpa a pasta
-> `docs/` antes de escrever**. Tudo que não vem do export é apagado: o `CNAME`
-> (e o domínio sai do ar no deploy seguinte) e qualquer edição no `index.html`.
-> Já aconteceu com o CNAME. Por isso essas etapas moram no script, e não numa
+> **Por que os passos 3 e 4 existem.** O `shinylive::export()` **reescreve a
+> pasta `docs/`**, e qualquer edição feita à mão no `index.html` ou no
+> `_headers` se perde. Por isso essas etapas moram no script, e não numa
 > instrução manual. Se você mexer no `index.html` gerado, mexa aqui.
 
 Ao final o script imprime:
 
 ```
 post-export checks
-  CNAME          : metavidence.com
+  _headers       : written
   <title>        : MetaVidence
   loading screen : injected
   #root present  : yes
@@ -83,20 +82,30 @@ Depois abra <http://127.0.0.1:8123>.
 
 ## Como publicar
 
-### GitHub Pages (grátis, recomendado)
+### Cloudflare Pages (em uso desde novembro de 2026)
 
-1. `git init && git add . && git commit -m "MetaVidence"`
-2. Crie um repositório no GitHub e faça o push.
-3. Em *Settings → Pages*, escolha a branch `main` e a pasta `/docs`.
-4. O app fica em `https://<usuario>.github.io/<repositorio>/`.
+O metavidence.com é servido pelo projeto `metavidence-teste` do Cloudflare
+Pages. O domínio foi comprado no próprio Cloudflare e está ligado ao projeto
+em *Workers & Pages → metavidence-teste → Custom domains*. Depois de rodar
+`build_shinylive.R`, publique com:
 
-O arquivo `docs/.nojekyll` já está lá. Sem ele o GitHub Pages ignoraria
-parte dos arquivos do shinylive.
+```
+npx wrangler pages deploy docs --project-name metavidence-teste --branch main --commit-dirty=true
+```
 
-### Netlify / Cloudflare Pages
+Só os arquivos que mudaram são enviados. O push no GitHub continua servindo
+para o código e para o R-universe, mas não publica o site.
 
-Arraste a pasta `docs/` para o painel do serviço. Nenhuma configuração de
-build é necessária: é um site estático puro.
+**Por que saímos do GitHub Pages.** Ele mandava o navegador guardar os
+arquivos por só 10 minutos, o CDN dele quase sempre estava frio para um site
+com pouco tráfego, e cada push marcava todos os arquivos como novos (o
+`R.wasm` sem mudança aparecia com a data do último push). Quem voltava ao
+site baixava ~130 MB de novo. No Cloudflare, com o `_headers`, os pacotes
+ficam no cache do navegador por um ano e só são baixados de novo quando a
+versão muda. No mesmo Chrome, a abertura caiu de ~65 s para ~10 s.
+
+O arquivo `docs/.nojekyll` era para o GitHub Pages e não faz diferença no
+Cloudflare.
 
 ## O que o usuário final vai sentir
 

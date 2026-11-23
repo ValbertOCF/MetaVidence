@@ -92,9 +92,9 @@ If MetaVidence produced results you are publishing, cite the paper that describe
 | `app.R` | The whole application: interface, server and statistics |
 | `easymeta.css` | Design system (colors, typography, components) |
 | `easymeta.js` | Usability layer: stepper, import tabs, parameter sections, tooltips and the download bridge |
-| `docs/` | WebAssembly build published by GitHub Pages |
+| `docs/` | WebAssembly build published on Cloudflare Pages |
 | `tutorials/` | Quarto sources for the tutorial pages, in `pt/` and `en/` |
-| `build_shinylive.R` | Rebuilds `docs/`, restores the CNAME, injects the loading screen and renders the tutorials |
+| `build_shinylive.R` | Rebuilds `docs/`, writes the cache rules, injects the loading screen and renders the tutorials |
 | `build_package.R` | Assembles the R package in `pkg/` from the root `app.R` |
 | `pkg/` | Package sources (DESCRIPTION, R/, man/); `inst/` is generated |
 | `loading_screen.html` | Screen shown while R loads in the browser |

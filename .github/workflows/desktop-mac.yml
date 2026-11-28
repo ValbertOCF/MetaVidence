@@ -91,10 +91,19 @@ jobs:
           done
           cat app.log; exit 1
 
+      # Two artifacts per chip, so a test download is one app (~300 MB), not two.
       - uses: actions/upload-artifact@v4
         with:
-          name: MetaVidence-mac-${{ matrix.arch }}
-          path: desktop-dist/*
+          name: MetaVidence-mac-${{ matrix.arch }}-pkg
+          path: |
+            desktop-dist/*.pkg
+            desktop-dist/*.txt
+          if-no-files-found: ignore
+          retention-days: 14
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MetaVidence-mac-${{ matrix.arch }}-dmg
+          path: desktop-dist/*.dmg
           retention-days: 14
 
   release:

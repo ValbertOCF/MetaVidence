@@ -92,6 +92,14 @@ if (!file.exists(favicon_file)) {
   stop("Missing ", favicon_file, ". The tab icon would silently fall back to the browser globe.")
 }
 file.copy(favicon_file, file.path(out_dir, "favicon.svg"), overwrite = TRUE)
+
+## The privacy policy (metavidence.com/privacy) is the URL given to the
+## Microsoft Store listing. If it 404s, the Store can pull the app.
+privacy_file <- "privacy.html"
+if (!file.exists(privacy_file)) {
+  stop("Missing ", privacy_file, ". The Store listing links to metavidence.com/privacy.")
+}
+file.copy(privacy_file, file.path(out_dir, "privacy.html"), overwrite = TRUE)
 index <- sub("</title>",
              "</title>
     <link rel=\"icon\" type=\"image/svg+xml\" href=\"favicon.svg\">",
@@ -194,7 +202,8 @@ paginas <- unlist(lapply(idiomas, function(idioma) {
   ## the .html form, so the sitemap lists the final addresses.
   paste0("https://", domain, "/tutorials/", idioma, "/", sub("[.]html$", "", sub("^index[.]html$", "", html)))
 }))
-urls <- unique(c(paste0("https://", domain, "/"), paste0("https://", domain, "/tutorials/"), paginas))
+urls <- unique(c(paste0("https://", domain, "/"), paste0("https://", domain, "/tutorials/"),
+                 paste0("https://", domain, "/privacy"), paginas))
 writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
              paste0("  <url><loc>", urls, "</loc></url>"),

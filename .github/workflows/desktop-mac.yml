@@ -1,5 +1,7 @@
-# Builds the macOS app of MetaVidence (Apple Silicon and Intel .dmg), frozen on
-# the validated R environment. See desktop/build_mac.R.
+# Builds the macOS app of MetaVidence (.dmg for Apple Silicon), frozen on the
+# validated R environment. See desktop/build_mac.R. Intel Macs are not
+# supported (decided 2026-11-28); they can use the browser version. To bring
+# them back, add { runner: macos-15-intel, arch: x64 } to the matrix.
 #
 # - Run it by hand (Actions > Desktop app (macOS) > Run workflow) to get test
 #   builds as downloadable artifacts.
@@ -31,8 +33,6 @@ jobs:
         include:
           - runner: macos-15
             arch: arm64
-          - runner: macos-15-intel
-            arch: x64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
     steps:
@@ -109,6 +109,6 @@ jobs:
             MetaVidence desktop app, frozen on the validated environment
             (R 4.4.2, meta 8.3-0, metafor 4.8-0, netmeta 3.2-0).
             - Mac with Apple Silicon (M1 or later): MetaVidence-mac-arm64.dmg
-            - Mac with Intel: MetaVidence-mac-x64.dmg
+            - Mac with Intel: not supported; use MetaVidence in the browser at metavidence.com
             - Windows: Microsoft Store
             The exact package versions inside each app are in the VERSIONS files.

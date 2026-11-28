@@ -76,12 +76,12 @@
 
     <section class="card" id="mac">
       <h2>macOS</h2>
-      <p>macOS 12 or later. Open the .dmg and drag MetaVidence to Applications.</p>
+      <p>Macs with Apple Silicon (M1 or later), macOS 12 or later. Open the .dmg and drag MetaVidence to Applications.</p>
       <div class="btns">
-        <a class="btn" id="mac-arm" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg">Apple Silicon (M1 or later)</a>
-        <a class="btn" id="mac-intel" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-x64.dmg">Intel</a>
+        <a class="btn primary" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg">Download for Mac</a>
       </div>
-      <p class="hint">Not sure which? Apple menu &gt; About This Mac: if "Chip" says Apple M, choose Apple Silicon.</p>    </section>
+      <p class="hint">To check your Mac: Apple menu &gt; About This Mac. If "Chip" says Apple M, it works.
+        On a Mac with an Intel processor, use MetaVidence in the browser.</p>    </section>
 
     <section class="card">
       <h2>In the browser</h2>
@@ -98,21 +98,5 @@
     <a href="https://github.com/ValbertOCF/MetaVidence/releases">All releases</a></p>
   <p class="back"><a href="tutorials/">Tutorials</a></p>
 </div>
-<script>
-  // Highlight the likely download. Browsers do not report the Mac chip directly;
-  // the WebGL renderer name ("Apple M1", "Apple GPU") is the usual hint. Both
-  // buttons always stay visible, so a wrong guess costs nothing.
-  (function () {
-    try {
-      var ua = navigator.userAgent || "";
-      if (!/Macintosh/.test(ua)) return;
-      var gl = document.createElement("canvas").getContext("webgl");
-      var ext = gl && gl.getExtension("WEBGL_debug_renderer_info");
-      var r = ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "";
-      var pick = /Apple (M\d|GPU)/.test(r) ? "mac-arm" : (/Intel|AMD|Radeon/.test(r) ? "mac-intel" : null);
-      if (pick) document.getElementById(pick).classList.add("primary");
-    } catch (e) { /* keep both buttons neutral */ }
-  })();
-</script>
 </body>
 </html>

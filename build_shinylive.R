@@ -100,6 +100,17 @@ if (!file.exists(privacy_file)) {
   stop("Missing ", privacy_file, ". The Store listing links to metavidence.com/privacy.")
 }
 file.copy(privacy_file, file.path(out_dir, "privacy.html"), overwrite = TRUE)
+
+## Desktop apps: metavidence.com/download, plus short links to share. The Mac
+## .dmg is too big for Cloudflare Pages (25 MB per file), so it stays on the
+## GitHub release and /mac only redirects there. "latest" always points to the
+## newest release, so these lines never change between versions.
+if (!file.exists("download.html")) stop("Missing download.html (metavidence.com/download).")
+file.copy("download.html", file.path(out_dir, "download.html"), overwrite = TRUE)
+writeLines(c(
+  "/mac      https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg  302",
+  "/windows  https://apps.microsoft.com/detail/9NQCRHSW8P50  302"
+), file.path(out_dir, "_redirects"))
 index <- sub("</title>",
              "</title>
     <link rel=\"icon\" type=\"image/svg+xml\" href=\"favicon.svg\">",
@@ -203,6 +214,7 @@ paginas <- unlist(lapply(idiomas, function(idioma) {
   paste0("https://", domain, "/tutorials/", idioma, "/", sub("[.]html$", "", sub("^index[.]html$", "", html)))
 }))
 urls <- unique(c(paste0("https://", domain, "/"), paste0("https://", domain, "/tutorials/"),
+                 paste0("https://", domain, "/download"),
                  paste0("https://", domain, "/privacy"), paginas))
 writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
              '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
@@ -214,6 +226,8 @@ writeLines(c('<?xml version="1.0" encoding="UTF-8"?>',
 final <- paste(readLines(index_path, warn = FALSE), collapse = "\n")
 cat("\npost-export checks\n")
 cat("  _headers       :", if (file.exists(file.path(out_dir, "_headers"))) "written" else "MISSING", "\n")
+cat("  _redirects     :", if (file.exists(file.path(out_dir, "_redirects"))) "written" else "MISSING",
+    "| download.html", if (file.exists(file.path(out_dir, "download.html"))) "copied" else "MISSING", "\n")
 cat("  <title>        :", sub('.*<title>([^<]*)</title>.*', '\\1', final), "\n")
 cat("  favicon        :",
     if (file.exists(file.path(out_dir, "favicon.svg")) &&

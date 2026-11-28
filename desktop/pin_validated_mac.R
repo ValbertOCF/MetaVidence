@@ -53,15 +53,32 @@ source_tarball <- function(p, v) {
   }
   stop("No source tarball for ", p, " ", v)
 }
+## R CMD INSTALL instead of install.packages(): install.packages() only WARNS
+## when a source install fails, so netmeta once stayed at the snapshot's 3.3-1
+## without a word. This stops with the installer's own output instead.
+Sys.setenv(R_LIBS = lib)
+r_cmd_install <- function(src, p, v = NULL) {
+  out <- suppressWarnings(system2(file.path(R.home("bin"), "R"),
+                                  c("CMD", "INSTALL", "-l", shQuote(lib), shQuote(src)),
+                                  stdout = TRUE, stderr = TRUE))
+  st <- attr(out, "status")
+  ## DESCRIPTION's Version as written ("3.2-0"); packageVersion() would give "3.2.0".
+  now <- tryCatch(utils::packageDescription(p, lib.loc = lib, fields = "Version"),
+                  error = function(e) NA, warning = function(w) NA)
+  if ((!is.null(st) && st != 0) || (!is.null(v) && !identical(now, v))) {
+    cat(out, sep = "\n")
+    stop("Installing ", p, if (!is.null(v)) paste0(" ", v), " failed (installed now: ", now, ")")
+  }
+}
 for (i in seq_len(nrow(todo))) {
   p <- todo$package[i]; v <- todo$version[i]
   if (got[p, "Version"] == v || todo$compiled[i] == "yes") next
   cat("  ", p, got[p, "Version"], "->", v, "(source)\n")
-  install.packages(source_tarball(p, v), lib = lib, repos = NULL, type = "source", quiet = TRUE)
+  r_cmd_install(source_tarball(p, v), p, v)
 }
 
 ## ---- 4. MetaVidence itself, from this repository ---------------------------
-install.packages(file.path(repo, "pkg"), lib = lib, repos = NULL, type = "source", quiet = TRUE)
+r_cmd_install(file.path(repo, "pkg"), "metavidence")
 
 ## ---- 5. check and record -----------------------------------------------------
 got <- installed.packages(lib.loc = c(lib, .Library))

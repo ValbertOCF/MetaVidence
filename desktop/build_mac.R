@@ -122,6 +122,13 @@ if (!signed) {
 targets <- if (signed) c("pkg", "dmg") else "dmg"
 dir.create(file.path(proj, "build"), showWarnings = FALSE)
 file.copy(file.path(repo, "desktop", "entitlements.mac.plist"), file.path(proj, "build"), overwrite = TRUE)
+## .dmg window background (from desktop/dmg_background.R): the 1x and 2x PNGs
+## joined into one .tiff, so Retina screens get the sharp copy.
+bgs <- file.path(repo, "desktop", "dmg", c("background.png", "background@2x.png"))
+if (system2("tiffutil", c("-cathidpicheck", shQuote(bgs), "-out",
+                          shQuote(file.path(proj, "build", "background.tiff")))) != 0) {
+  stop("tiffutil failed")
+}
 
 pj_path <- file.path(proj, "package.json")
 pj <- jsonlite::read_json(pj_path)
@@ -143,7 +150,13 @@ pj$build$mac <- list(
 )
 ## identity: null tells electron-builder not to sign at all.
 if (!signed) pj$build$mac["identity"] <- list(NA)
-pj$build$dmg <- list(title = "MetaVidence", artifactName = "MetaVidence-mac-${arch}.${ext}")
+## Positions match the arrow drawn in desktop/dmg_background.R.
+pj$build$dmg <- list(
+  title = "MetaVidence", artifactName = "MetaVidence-mac-${arch}.${ext}",
+  background = "build/background.tiff", iconSize = 100,
+  window = list(width = 540, height = 380),
+  contents = list(list(x = 140, y = 185, type = "file"),
+                  list(x = 400, y = 185, type = "link", path = "/Applications")))
 ## Always into /Applications. With isRelocatable (the default) the installer
 ## would instead update any other MetaVidence.app it finds on the disk, for
 ## example a copy left in Downloads.

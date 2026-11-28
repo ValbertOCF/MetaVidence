@@ -55,7 +55,9 @@ jobs:
         env:
           GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          Rscript -e 'install.packages(c("remotes", "jsonlite"), repos = "https://cloud.r-project.org")'
+          # renv: shinyelectron always scans the app with renv::dependencies().
+          # rlang: cli needs it to print shinyelectron's errors.
+          Rscript -e 'install.packages(c("remotes", "jsonlite", "renv", "rlang"), repos = "https://cloud.r-project.org")'
           Rscript -e 'remotes::install_github("coatless-rpkg/shinyelectron@12bd36088011bd48319cc4d6cce7ed039554c91e", upgrade = "never")'
           Rscript -e 'stopifnot(packageVersion("shinyelectron") == "0.2.0")'
 

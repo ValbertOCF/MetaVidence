@@ -7,8 +7,10 @@
 ## 2. pin_validated_mac.R replaces its packages with the validated versions.
 ## 3. check_runtime.R loads them and draws one plot of each kind.
 ## 4. The startup patches from the Windows build are applied.
-## 5. electron-builder signs, notarizes and packs the .dmg. Without the Apple
-##    secrets it builds an unsigned .dmg, useful only for testing.
+## 5. electron-builder signs and notarizes the app and packs it twice: a .pkg
+##    installer (the main download) and a .dmg (drag to Applications). The
+##    .pkg is then notarized on its own. Without the Apple secrets it builds
+##    an unsigned .dmg only, useful only for testing.
 arch <- Sys.getenv("MV_ARCH")
 if (!arch %in% c("arm64", "x64")) stop("Set MV_ARCH to arm64 or x64")
 repo <- normalizePath(".")
@@ -105,13 +107,19 @@ writeLines(nr, nr_js)
 ## ---- 5. sign, notarize, pack ------------------------------------------------
 signed <- nzchar(Sys.getenv("CSC_LINK"))
 if (!signed) {
-  for (v in c("CSC_LINK", "CSC_KEY_PASSWORD", "APPLE_ID", "APPLE_APP_SPECIFIC_PASSWORD", "APPLE_TEAM_ID")) {
+  for (v in c("CSC_LINK", "CSC_KEY_PASSWORD", "CSC_INSTALLER_LINK", "CSC_INSTALLER_KEY_PASSWORD",
+              "APPLE_ID", "APPLE_APP_SPECIFIC_PASSWORD", "APPLE_TEAM_ID")) {
     Sys.unsetenv(v)
   }
   message("No Apple certificate: building an UNSIGNED .dmg (for testing only)")
 } else {
+  if (!nzchar(Sys.getenv("CSC_INSTALLER_LINK"))) {
+    stop("CSC_INSTALLER_LINK is empty: the .pkg needs the Developer ID Installer certificate")
+  }
   Sys.unsetenv("CSC_IDENTITY_AUTO_DISCOVERY")
 }
+## The .pkg only when it can be signed: macOS blocks an unsigned installer.
+targets <- if (signed) c("pkg", "dmg") else "dmg"
 dir.create(file.path(proj, "build"), showWarnings = FALSE)
 file.copy(file.path(repo, "desktop", "entitlements.mac.plist"), file.path(proj, "build"), overwrite = TRUE)
 
@@ -123,7 +131,7 @@ pj$license <- "GPL-3.0"
 pj$build$productName <- "MetaVidence"
 pj$build$directories$output <- "dist_mac"
 pj$build$mac <- list(
-  target = list(list(target = "dmg", arch = list(arch))),
+  target = lapply(targets, function(t) list(target = t, arch = list(arch))),
   icon = "assets/icon.icns",
   category = "public.app-category.education",
   minimumSystemVersion = "12.0",
@@ -136,18 +144,53 @@ pj$build$mac <- list(
 ## identity: null tells electron-builder not to sign at all.
 if (!signed) pj$build$mac["identity"] <- list(NA)
 pj$build$dmg <- list(title = "MetaVidence", artifactName = "MetaVidence-mac-${arch}.${ext}")
+## Always into /Applications. With isRelocatable (the default) the installer
+## would instead update any other MetaVidence.app it finds on the disk, for
+## example a copy left in Downloads.
+pj$build$pkg <- list(artifactName = "MetaVidence-mac-${arch}.${ext}",
+                     installLocation = "/Applications", isRelocatable = FALSE)
 pj$build$appx <- NULL
 writeLines(jsonlite::toJSON(pj, auto_unbox = TRUE, pretty = TRUE, na = "null"), pj_path)
 
 old <- setwd(proj)
 unlink("dist_mac", recursive = TRUE)
-st <- system2("npx", c("electron-builder", "--mac", "dmg", paste0("--", arch), "--publish", "never"))
+st <- system2("npx", c("electron-builder", "--mac", targets, paste0("--", arch), "--publish", "never"))
 setwd(old)
 if (st != 0) stop("electron-builder failed with status ", st)
-dmg <- list.files(file.path(proj, "dist_mac"), pattern = "[.]dmg$", full.names = TRUE)
-if (length(dmg) != 1) stop("Expected one .dmg, found ", length(dmg))
+found <- function(ext) {
+  f <- list.files(file.path(proj, "dist_mac"), pattern = paste0("[.]", ext, "$"), full.names = TRUE)
+  if (length(f) != 1) stop("Expected one .", ext, ", found ", length(f))
+  f
+}
+out <- vapply(targets, found, "")
+
+## electron-builder notarizes the app, not the installer around it. macOS
+## refuses to run a downloaded .pkg that is not notarized itself, so it is
+## sent to Apple here and the ticket is stapled to it. Apple's service has
+## failed on a runner before ("Internet connection appears to be offline"),
+## hence the retries.
+if (signed) {
+  pkg <- out[["pkg"]]
+  ok <- FALSE
+  for (try in 1:3) {
+    log <- suppressWarnings(system2("xcrun", c("notarytool", "submit", shQuote(pkg),
+      "--apple-id", shQuote(Sys.getenv("APPLE_ID")),
+      "--password", shQuote(Sys.getenv("APPLE_APP_SPECIFIC_PASSWORD")),
+      "--team-id", shQuote(Sys.getenv("APPLE_TEAM_ID")), "--wait"), stdout = TRUE, stderr = TRUE))
+    cat(log, sep = "\n")
+    if (any(grepl("status: Accepted", log, fixed = TRUE))) { ok <- TRUE; break }
+    if (any(grepl("status: (Invalid|Rejected)", log))) break   # Apple said no: retrying will not help
+    Sys.sleep(30)
+  }
+  if (!ok) stop("Notarization of ", basename(pkg), " failed")
+  if (system2("xcrun", c("stapler", "staple", shQuote(pkg))) != 0) stop("stapler failed")
+  if (system2("spctl", c("-a", "-vv", "-t", "install", shQuote(pkg))) != 0) {
+    stop("Gatekeeper rejects ", basename(pkg))
+  }
+}
+
 dir.create(file.path(repo, "desktop-dist"), showWarnings = FALSE)
-file.copy(dmg, file.path(repo, "desktop-dist"), overwrite = TRUE)
+file.copy(out, file.path(repo, "desktop-dist"), overwrite = TRUE)
 file.copy(file.path(rt, "VERSIONS.txt"),
           file.path(repo, "desktop-dist", sprintf("VERSIONS-mac-%s.txt", arch)), overwrite = TRUE)
-cat("built", basename(dmg), if (signed) "(signed and notarized)" else "(UNSIGNED)", "\n")
+cat("built", basename(out), if (signed) "(signed and notarized)" else "(UNSIGNED)", "\n")

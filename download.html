@@ -49,7 +49,7 @@
   .btns { display: flex; flex-direction: column; gap: 10px; margin-top: auto; padding-top: 6px; }
   .hint { font-size: .85rem; color: var(--muted); }
   .note { margin-top: 28px; font-size: .9rem; color: var(--muted); }
-  .note a, .back a { color: var(--blue-600); }
+  .note a, .back a, .hint a { color: var(--blue-600); }
   .back { margin-top: 18px; font-size: .88rem; }
 </style>
 </head>
@@ -76,12 +76,15 @@
 
     <section class="card" id="mac">
       <h2>macOS</h2>
-      <p>macOS 12 or later. Open the .dmg and drag MetaVidence to Applications.</p>
+      <p>macOS 12 or later. Open the installer and click Continue: MetaVidence goes to Applications.</p>
       <div class="btns">
-        <a class="btn" id="mac-arm" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg">Apple Silicon (M1 or later)</a>
-        <a class="btn" id="mac-intel" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-x64.dmg">Intel</a>
+        <a class="btn" id="mac-arm" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.pkg">Apple Silicon (M1 or later)</a>
+        <a class="btn" id="mac-intel" href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-x64.pkg">Intel</a>
       </div>
       <p class="hint">Not sure which? Apple menu &gt; About This Mac: if "Chip" says Apple M, choose Apple Silicon.</p>
+      <p class="hint">Prefer a disk image to drag to Applications?
+        <a href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg">Apple Silicon .dmg</a> ·
+        <a href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-x64.dmg">Intel .dmg</a></p>
     </section>
 
     <section class="card">

@@ -1,13 +1,14 @@
 ---
 title: "Getting Started With MetaVidence"
-description-meta: "Open MetaVidence in the browser or install it as an R package, and run your first meta-analysis without coding."
-subtitle: "Open it in the browser, or install R and run it on your own computer"
+description-meta: "Open MetaVidence in the browser, download the desktop app for Windows or Mac, or run it from R, and do your first meta-analysis without coding."
+subtitle: "Open it in the browser, download the app for Windows or Mac, or run it from R"
 ---
 
-There are two ways to use MetaVidence, and both do exactly the same maths. Start
-with the browser, which asks you to install nothing. If you are going to use it
-often, the R route is worth it: it opens much faster and works without an
-internet connection.
+There are three ways to use MetaVidence, and all of them do exactly the same
+maths. Start with the browser, which asks you to install nothing. If you are
+going to use it often, [download the desktop app](#desktop): it opens in seconds
+and works without an internet connection. If you already work in R, you can also
+run it as an R package.
 
 # In the browser
 
@@ -33,11 +34,54 @@ much faster.
 With the app open, follow [the three-step flow](flow.qmd): it shows how to pick
 the module, load the data, set the parameters and export the results.
 
+# Desktop app (Windows and Mac) {#desktop}
+
+MetaVidence installed like any other program. It opens in seconds, works
+without an internet connection, and needs nothing else: R and the statistical
+packages come inside it. It is pinned to the exact environment MetaVidence was
+validated with (R 4.4.2, meta 8.3-0, metafor 4.8-0 and netmeta 3.2-0), so its
+results match the validation.
+
+## Windows
+
+For Windows 10 or 11, 64-bit. Installed and updated through the Microsoft
+Store.
+
+[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NQCRHSW8P50){.btn .btn-primary .mv-download}
+
+1. Click **Get** (or **Install**) on the MetaVidence page in the Store.
+2. When it finishes, open MetaVidence from the Start menu.
+
+## Mac
+
+For Macs with an Apple chip (M1 or later) and macOS 12 or later. To check
+yours, open the Apple menu, then **About This Mac**: the **Chip** line should
+say Apple M. On a Mac with an Intel processor, use MetaVidence in the browser.
+
+[Download for Mac](https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg){.btn .btn-primary .mv-download}
+
+1. Open the downloaded file, `MetaVidence-mac-arm64.dmg`.
+2. In the window that appears, drag **MetaVidence** onto the **Applications**
+   folder.
+3. Eject the MetaVidence disk in the Finder sidebar. You can delete the `.dmg`
+   afterwards.
+4. Open MetaVidence from Launchpad or from Applications. The first time, macOS
+   asks whether you want to open an app downloaded from the internet: click
+   **Open**.
+
+To uninstall it, drag MetaVidence from Applications to the Trash.
+
+::: {.callout-note}
+## The first launch takes a little longer
+The app starts its own copy of R in the background. On later launches the
+window appears in a few seconds. From there on it is the same
+[three-step flow](flow.qmd).
+:::
+
 # In R, on your own computer
 
-Worth it if you are going to use it a lot: it opens in seconds instead of
-minutes, runs offline once installed, and handles larger datasets more
-comfortably.
+For people who already work in R. If you only want to use MetaVidence, the
+desktop app above is simpler.
 
 You will install three things, in this order: R, RStudio and the `metavidence`
 package.

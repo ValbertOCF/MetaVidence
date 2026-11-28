@@ -10,8 +10,8 @@ navegador, sem instalar nada e sem que os seus dados saiam do seu computador.
 ## Por onde começar
 
 1. **[Comece aqui](get-started.qmd)** mostra como abrir o MetaVidence no
-   navegador, e como instalar o R, o RStudio e o pacote se você preferir rodar no
-   seu computador.
+   navegador, como [baixar o app para computador](get-started.qmd#desktop)
+   (Windows ou Mac) e como rodar pelo R.
 2. **[O fluxo em três passos](flow.qmd)** percorre as telas de ponta a ponta:
    dados, parâmetros e exportação. Todo módulo funciona assim.
 3. **A página do seu módulo** trata só do que muda nele, como as colunas

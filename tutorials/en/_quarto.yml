@@ -11,7 +11,7 @@ website:
     left:
       - text: "Home"
         href: index.qmd
-      - text: "Get started"
+      - text: "Get started / Download"
         href: get-started.qmd
       - text: "The flow"
         href: flow.qmd

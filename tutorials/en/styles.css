@@ -27,3 +27,19 @@ h1, h2, h3, h4 { color: var(--ink); font-weight: 700; letter-spacing: -0.01em; }
 figure figcaption { color: var(--muted); font-size: .9rem; }
 
 .callout { border-radius: 10px; }
+
+/* Botoes de download (Comece aqui > App para computador), no azul do app. */
+.content .btn.mv-download {
+  display: inline-block;
+  margin: 4px 0 14px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 0;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #1769e0, #2b8cff);
+  box-shadow: 0 8px 20px rgba(23,105,224,.25);
+  text-decoration: none;
+}
+.content .btn.mv-download:hover,
+.content .btn.mv-download:focus-visible { color: #fff; filter: brightness(1.06); }

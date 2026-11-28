@@ -35,12 +35,6 @@ the module, load the data, set the parameters and export the results.
 
 # Desktop app (Windows and Mac) {#desktop}
 
-MetaVidence installed like any other program. It opens in seconds, works
-without an internet connection, and needs nothing else: R and the statistical
-packages come inside it. It is pinned to the exact environment MetaVidence was
-validated with (R 4.4.2, meta 8.3-0, metafor 4.8-0 and netmeta 3.2-0), so its
-results match the validation.
-
 ## Windows
 
 For Windows 10 or 11, 64-bit. Installed and updated through the Microsoft

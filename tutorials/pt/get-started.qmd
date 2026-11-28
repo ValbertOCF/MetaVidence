@@ -36,12 +36,6 @@ resultados.
 
 # App para computador (Windows e Mac) {#desktop}
 
-O MetaVidence instalado como qualquer outro programa. Abre em segundos, funciona
-sem internet e não precisa de mais nada: o R e os pacotes estatísticos já vêm
-dentro dele. Ele está fixado no ambiente exato em que o MetaVidence foi validado
-(R 4.4.2, meta 8.3-0, metafor 4.8-0 e netmeta 3.2-0), então os resultados batem
-com a validação.
-
 ## Windows
 
 Para Windows 10 ou 11, 64 bits. Instalado e atualizado pela Microsoft Store.

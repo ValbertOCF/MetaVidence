@@ -1,0 +1,46 @@
+# shinyelectron settings for the macOS app (built by .github/workflows/desktop-mac.yml).
+app:
+  name: "MetaVidence"
+  version: "1.0.0"
+
+build:
+  type: "r-shiny"
+  runtime_strategy: "bundled"
+  platforms:
+    - mac
+
+# The R the JCE validation ran on. Do not change without revalidating.
+r:
+  version: "4.4.2"
+
+window:
+  width: 1400
+  height: 900
+
+icons:
+  mac: "icons/icon.icns"
+
+# Only shiny here, so the scaffold builds. Every other package, at the
+# validated versions, is installed afterwards by desktop/pin_validated_mac.R.
+dependencies:
+  auto_detect: false
+  r:
+    packages:
+      - "shiny"
+    repos:
+      - "https://packagemanager.posit.co/cran/2026-04-10"
+
+splash:
+  enabled: true
+  text: "Starting MetaVidence..."
+
+preloader:
+  message: "Loading MetaVidence..."
+
+menu:
+  enabled: true
+  template: "minimal"
+  show_dev_tools: false
+
+installer:
+  app_id: "com.metavidence.app"

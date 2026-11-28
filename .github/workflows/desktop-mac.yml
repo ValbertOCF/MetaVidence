@@ -1,0 +1,105 @@
+# Builds the macOS app of MetaVidence (Apple Silicon and Intel .dmg), frozen on
+# the validated R environment. See desktop/build_mac.R.
+#
+# - Run it by hand (Actions > Desktop app (macOS) > Run workflow) to get test
+#   builds as downloadable artifacts.
+# - Push a tag desktop-vX.Y.Z to also publish them on a GitHub release, which
+#   the website links to via .../releases/latest/download/MetaVidence-mac-<arch>.dmg
+#
+# Signing and notarization use these repository secrets. Without them the
+# .dmg is unsigned and macOS will refuse to open it normally.
+#   MAC_CERT_P12_BASE64          Developer ID Application certificate (.p12), base64
+#   MAC_CERT_PASSWORD            password of that .p12
+#   APPLE_ID                     Apple Account e-mail of the developer account
+#   APPLE_APP_SPECIFIC_PASSWORD  app-specific password made at account.apple.com
+#   APPLE_TEAM_ID                10-character Team ID
+name: Desktop app (macOS)
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["desktop-v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: release
+          use-public-rspm: true
+
+      - name: Install shinyelectron
+        run: |
+          Rscript -e 'install.packages(c("remotes", "jsonlite"), repos = "https://cloud.r-project.org")'
+          Rscript -e 'remotes::install_version("shinyelectron", version = "0.2.0", repos = "https://cloud.r-project.org", upgrade = "never")'
+
+      - name: Build
+        env:
+          MV_ARCH: ${{ matrix.arch }}
+          CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
+          CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: Rscript desktop/build_mac.R
+
+      # The app's own R, started the way the app starts it, must serve the page.
+      - name: Check the packed app starts MetaVidence
+        run: |
+          APP="desktop-build/out/electron-app/dist_mac/mac$([ "${{ matrix.arch }}" = arm64 ] && echo -arm64)/MetaVidence.app"
+          RT="$APP/Contents/Resources/app.asar.unpacked/runtime/R"
+          RSCRIPT=$(ls "$RT"/*/bin/Rscript "$RT"/*/*/bin/Rscript 2>/dev/null | grep "portable-r-4.4.2" | head -1)
+          echo "Rscript: $RSCRIPT"
+          codesign --verify --deep --strict "$APP" && echo "signature ok" || echo "signature check failed (expected for unsigned builds)"
+          "$RSCRIPT" -e ".libPaths(c('$RT/library', .libPaths())); shiny::runApp(system.file('app', package = 'metavidence'), port = 8765, launch.browser = FALSE)" > app.log 2>&1 &
+          for i in $(seq 1 90); do
+            if curl -sf http://127.0.0.1:8765/ | grep -q MetaVidence; then echo "app served after ${i}x2 s"; exit 0; fi
+            sleep 2
+          done
+          cat app.log; exit 1
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MetaVidence-mac-${{ matrix.arch }}
+          path: desktop-dist/*
+          retention-days: 14
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: MetaVidence desktop ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            MetaVidence desktop app, frozen on the validated environment
+            (R 4.4.2, meta 8.3-0, metafor 4.8-0, netmeta 3.2-0).
+            - Mac with Apple Silicon (M1 or later): MetaVidence-mac-arm64.dmg
+            - Mac with Intel: MetaVidence-mac-x64.dmg
+            - Windows: Microsoft Store
+            The exact package versions inside each app are in the VERSIONS files.

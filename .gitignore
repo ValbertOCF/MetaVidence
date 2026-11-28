@@ -58,3 +58,7 @@ tutorials/*/.quarto/
 # --- submission folder: carries the usability results and the ---
 # --- reproduction table, which do not belong in the public repo ---
 manuscript/
+
+# --- macOS desktop build (desktop/build_mac.R), made in CI ---
+desktop-build/
+desktop-dist/

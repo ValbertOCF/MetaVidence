@@ -56,7 +56,15 @@ source_tarball <- function(p, v) {
 ## R CMD INSTALL instead of install.packages(): install.packages() only WARNS
 ## when a source install fails, so netmeta once stayed at the snapshot's 3.3-1
 ## without a word. This stops with the installer's own output instead.
-Sys.setenv(R_LIBS = lib)
+## Portable R's etc/Rprofile.site REPLACES .libPaths() with R's own library,
+## so the installer's R process could not see the packages already in `lib`
+## ("there is no package called 'htmltools'"). That profile only patches
+## binary .so files, which these packages have none of, so the installer runs
+## without it (R_PROFILE = an empty file) and gets `lib` through R_LIBS.
+## The app itself is unaffected: it sets .libPaths() after the profile.
+no_profile <- tempfile(fileext = ".R")
+file.create(no_profile)
+Sys.setenv(R_LIBS = lib, R_PROFILE = no_profile)   # read by the child R processes only
 r_cmd_install <- function(src, p, v = NULL) {
   out <- suppressWarnings(system2(file.path(R.home("bin"), "R"),
                                   c("CMD", "INSTALL", "-l", shQuote(lib), shQuote(src)),

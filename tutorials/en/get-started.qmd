@@ -1,14 +1,13 @@
 ---
 title: "Getting Started With MetaVidence"
-description-meta: "Open MetaVidence in the browser, download the desktop app for Windows or Mac, or run it from R, and do your first meta-analysis without coding."
-subtitle: "Open it in the browser, download the app for Windows or Mac, or run it from R"
+description-meta: "Open MetaVidence in the browser or download the desktop app for Windows or Mac, and do your first meta-analysis without coding."
+subtitle: "Open it in the browser, or download the app for Windows or Mac"
 ---
 
-There are three ways to use MetaVidence, and all of them do exactly the same
-maths. Start with the browser, which asks you to install nothing. If you are
-going to use it often, [download the desktop app](#desktop): it opens in seconds
-and works without an internet connection. If you already work in R, you can also
-run it as an R package.
+There are two ways to use MetaVidence, and both do exactly the same maths.
+Start with the browser, which asks you to install nothing. If you are going to
+use it often, [download the desktop app](#desktop): it opens in seconds and works
+without an internet connection.
 
 # In the browser
 
@@ -77,118 +76,3 @@ The app starts its own copy of R in the background. On later launches the
 window appears in a few seconds. From there on it is the same
 [three-step flow](flow.qmd).
 :::
-
-# In R, on your own computer
-
-For people who already work in R. If you only want to use MetaVidence, the
-desktop app above is simpler.
-
-You will install three things, in this order: R, RStudio and the `metavidence`
-package.
-
-## 1. Install R
-
-R is the language that does the maths. RStudio on its own does nothing without
-it, which is why R comes first.
-
-1. Go to [cran.r-project.org](https://cran.r-project.org).
-2. Click the link for your system: **Download R for Windows**, **Download R for
-   macOS** or **Download R for Linux**.
-3. On Windows, click **base** and then **Download R for Windows**. On macOS,
-   pick the `.pkg` file that matches your processor: the **arm64** one for Macs
-   with an Apple chip (M1 onwards) and the other one for Intel Macs.
-4. Open the downloaded file and follow the installer, accepting the defaults.
-
-MetaVidence needs **R 4.1 or newer**. Any version downloaded from CRAN today
-qualifies.
-
-## 2. Install RStudio
-
-RStudio is the window through which you use R. You can live without it, but it
-makes everything simpler.
-
-1. Go to
-   [posit.co/download/rstudio-desktop](https://posit.co/download/rstudio-desktop/).
-2. Download the free version, **RStudio Desktop**, for your system.
-3. Open the file and follow the installer.
-
-## 3. Open RStudio and find the Console
-
-Open RStudio. The window is split into panes; the one that matters now is the
-**Console**, usually at the bottom left, with a blinking `>`.
-
-That is where you paste the commands in the next steps. Paste the line and press
-Enter.
-
-## 4. Install the package
-
-Paste this line into the Console and press Enter:
-
-```r
-install.packages("metavidence", repos = c("https://valbertocf.r-universe.dev", "https://cloud.r-project.org"))
-```
-
-It downloads MetaVidence from [R-universe](https://valbertocf.r-universe.dev)
-and the packages it depends on, among them `meta`, `metafor`, `netmeta`, `lme4`
-and `shiny`, from CRAN. That is a lot of files, so the first installation takes a
-few minutes. Let it run until the `>` comes back on its own in the Console.
-
-R may ask one of these two questions along the way:
-
-- *"Would you like to use a personal library instead?"*: answer `yes` and press
-  Enter, and `yes` again if it asks to create it.
-- *"Do you want to install from sources the package which needs compilation?"*:
-  answer `no` and press Enter. The prebuilt version is enough and installs far
-  faster.
-
-MetaVidence has been submitted to CRAN. Once it is accepted, this becomes a
-single line, `install.packages("metavidence")`, and this page will say so.
-
-## 5. Run MetaVidence
-
-Once the installation finishes, paste:
-
-```r
-metavidence::run_app()
-```
-
-MetaVidence opens in an RStudio window or in your browser, looking exactly like
-the online version. From here on it is the same three-step flow.
-
-::: {.callout-important}
-## The Console stays busy while the app runs
-That is normal: R is serving the application. To get the Console back, close the
-MetaVidence window or click the stop symbol (the red square) in the corner of the
-Console.
-:::
-
-## 6. Next times
-
-You install only once. After that, open RStudio and run just:
-
-```r
-metavidence::run_app()
-```
-
-It works without an internet connection. To update when a new version comes
-out, repeat the command from step 4.
-
-## If something goes wrong
-
-**The install command returns an error saying the package is not available.**
-Check that the line was pasted whole, including the quotes. If it is correct,
-your R may be too old: run `R.version.string` in the Console and confirm it is
-4.1 or higher.
-
-**The installation stops partway, on one of the packages MetaVidence depends
-on.** Run `install.packages("package_name")` for that package alone, read its
-error message, then repeat the command from step 4.
-
-**`run_app()` says there is no package called metavidence.** The installation did
-not finish. Repeat the command from step 4 and wait for the `>` to come back.
-
-**Nothing opens when you run `run_app()`.** Force the browser with:
-
-```r
-metavidence::run_app(launch.browser = TRUE)
-```

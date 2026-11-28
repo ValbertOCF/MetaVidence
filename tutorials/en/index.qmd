@@ -10,8 +10,8 @@ nothing to install and without your data leaving your computer.
 ## Where to start
 
 1. **[Get started](get-started.qmd)** shows how to open MetaVidence in the
-   browser, how to [download the desktop app](get-started.qmd#desktop) for
-   Windows or Mac, and how to run it from R.
+   browser and how to [download the desktop app](get-started.qmd#desktop) for
+   Windows or Mac.
 2. **[The three-step flow](flow.qmd)** walks the screens end to end: data,
    parameters and export. Every module works this way.
 3. **Your module's page** covers only what changes in it, such as the required

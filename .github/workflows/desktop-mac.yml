@@ -1,6 +1,5 @@
-# Builds the macOS app of MetaVidence for Apple Silicon and Intel, frozen on
-# the validated R environment: a .pkg installer and a .dmg for each. See
-# desktop/build_mac.R.
+# Builds the macOS app of MetaVidence (Apple Silicon and Intel .dmg), frozen on
+# the validated R environment. See desktop/build_mac.R.
 #
 # - Run it by hand (Actions > Desktop app (macOS) > Run workflow) to get test
 #   builds as downloadable artifacts.
@@ -11,8 +10,6 @@
 # unsigned .dmg is built, and macOS will refuse to open it normally.
 #   MAC_CERT_P12_BASE64          Developer ID Application certificate (.p12), base64
 #   MAC_CERT_PASSWORD            password of that .p12
-#   MAC_INSTALLER_P12_BASE64     Developer ID Installer certificate (.p12), base64
-#   MAC_INSTALLER_PASSWORD       password of that .p12
 #   APPLE_ID                     Apple Account e-mail of the developer account
 #   APPLE_APP_SPECIFIC_PASSWORD  app-specific password made at account.apple.com
 #   APPLE_TEAM_ID                10-character Team ID
@@ -69,8 +66,6 @@ jobs:
           MV_ARCH: ${{ matrix.arch }}
           CSC_LINK: ${{ secrets.MAC_CERT_P12_BASE64 }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERT_PASSWORD }}
-          CSC_INSTALLER_LINK: ${{ secrets.MAC_INSTALLER_P12_BASE64 }}
-          CSC_INSTALLER_KEY_PASSWORD: ${{ secrets.MAC_INSTALLER_PASSWORD }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -91,19 +86,10 @@ jobs:
           done
           cat app.log; exit 1
 
-      # Two artifacts per chip, so a test download is one app (~300 MB), not two.
       - uses: actions/upload-artifact@v4
         with:
-          name: MetaVidence-mac-${{ matrix.arch }}-pkg
-          path: |
-            desktop-dist/*.pkg
-            desktop-dist/*.txt
-          if-no-files-found: ignore
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MetaVidence-mac-${{ matrix.arch }}-dmg
-          path: desktop-dist/*.dmg
+          name: MetaVidence-mac-${{ matrix.arch }}
+          path: desktop-dist/*
           retention-days: 14
 
   release:
@@ -124,6 +110,5 @@ jobs:
             (R 4.4.2, meta 8.3-0, metafor 4.8-0, netmeta 3.2-0).
             - Mac with Apple Silicon (M1 or later): MetaVidence-mac-arm64.dmg
             - Mac with Intel: MetaVidence-mac-x64.dmg
-            - The .pkg files hold the same app, as an installer that puts it in Applications.
             - Windows: Microsoft Store
             The exact package versions inside each app are in the VERSIONS files.

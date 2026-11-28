@@ -5,7 +5,7 @@
 # - Run it by hand (Actions > Desktop app (macOS) > Run workflow) to get test
 #   builds as downloadable artifacts.
 # - Push a tag desktop-vX.Y.Z to also publish them on a GitHub release, which
-#   the website links to via .../releases/latest/download/MetaVidence-mac-<arch>.pkg
+#   the website links to via .../releases/latest/download/MetaVidence-mac-<arch>.dmg
 #
 # Signing and notarization use these repository secrets. Without them only an
 # unsigned .dmg is built, and macOS will refuse to open it normally.
@@ -122,8 +122,8 @@ jobs:
           body: |
             MetaVidence desktop app, frozen on the validated environment
             (R 4.4.2, meta 8.3-0, metafor 4.8-0, netmeta 3.2-0).
-            - Mac with Apple Silicon (M1 or later): MetaVidence-mac-arm64.pkg
-            - Mac with Intel: MetaVidence-mac-x64.pkg
-            - The .dmg files hold the same app, for installing by dragging it to Applications.
+            - Mac with Apple Silicon (M1 or later): MetaVidence-mac-arm64.dmg
+            - Mac with Intel: MetaVidence-mac-x64.dmg
+            - The .pkg files hold the same app, as an installer that puts it in Applications.
             - Windows: Microsoft Store
             The exact package versions inside each app are in the VERSIONS files.

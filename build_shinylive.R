@@ -58,7 +58,12 @@ writeLines(c(
   "  Cache-Control: public, max-age=86400",
   "",
   "/shinylive/:file",
-  "  Cache-Control: public, max-age=3600"
+  "  Cache-Control: public, max-age=3600",
+  "",
+  ## The tutorials' styles.css keeps its name across edits; without this the
+  ## browser reused the old one for 4 hours and new layouts looked broken.
+  "/tutorials/*",
+  "  Cache-Control: public, max-age=0, must-revalidate"
 ), file.path(out_dir, "_headers"))
 
 

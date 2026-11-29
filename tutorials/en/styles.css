@@ -43,3 +43,13 @@ figure figcaption { color: var(--muted); font-size: .9rem; }
 }
 .content .btn.mv-download:hover,
 .content .btn.mv-download:focus-visible { color: #fff; filter: brightness(1.06); }
+.content .mv-soon {
+  display: inline-block;
+  margin: 4px 0 10px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: .9rem;
+  color: #1769e0;
+  background: #eaf3ff;
+}

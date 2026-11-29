@@ -20,22 +20,7 @@ few minutes; after that it starts much faster.
 
 ### Locally in R, faster
 
-Worth it if you use it often. It skips the ~130 MB WebAssembly download and runs
-on native R, without the 2 to 3 times penalty of WASM.
-
-Install it from [R-universe](https://valbertocf.r-universe.dev) and open it:
-
-```r
-install.packages("metavidence", repos = c("https://valbertocf.r-universe.dev", "https://cloud.r-project.org"))
-metavidence::run_app()
-```
-
-MetaVidence has been submitted to CRAN. Once it is accepted it can also be
-installed with `install.packages("metavidence")`.
-
-Step-by-step instructions, including how to install R and RStudio from scratch,
-are in the [Get started](https://metavidence.com/tutorials/en/get-started.html)
-tutorial.
+Install it for Windows and Mac: [Download](https://metavidence.com/tutorials/en/get-started.html)
 
 ### The three steps
 

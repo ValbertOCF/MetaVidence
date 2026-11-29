@@ -11,63 +11,11 @@ funciona sem internet.
 
 # No navegador
 
-## 1. Abra o site
-
-Vá para [metavidence.com](https://metavidence.com). Não precisa criar conta, nem
-instalar nada, nem enviar arquivo para servidor nenhum.
-
-## 2. Espere o primeiro carregamento
-
-Na primeira visita aparece uma tela com a palavra **Loading** e uma barra. O
-navegador está baixando o R e os pacotes estatísticos compilados para rodar
-dentro dele. Isso leva alguns minutos numa conexão comum.
-
-Enquanto espera, você pode usar os dois links da tela, que abrem em outra aba e
-não interrompem o carregamento.
-
-Da segunda vez em diante o navegador já tem os arquivos guardados e abre bem mais
-rápido.
-
-## 3. Siga o fluxo
-
-Com o app aberto, siga [o fluxo em três passos](flow.qmd): ele mostra como
-escolher o módulo, carregar os dados, ajustar os parâmetros e exportar os
-resultados.
+Vá para [metavidence.com](https://metavidence.com): sem conta, sem instalar
+nada, e seus dados não saem do seu computador. A primeira visita leva alguns
+minutos enquanto o navegador baixa o R; as seguintes abrem bem mais rápido.
+Depois siga [o fluxo em três passos](flow.qmd).
 
 # App para computador (Windows e Mac) {#desktop}
 
-## Windows
-
-<!-- Ate a listagem da Microsoft Store ficar publica. Depois, restaurar o
-botao e os passos pelo historico do git (commit 47a237c). -->
-
-[Em breve]{.mv-soon}
-
-O app para Windows está em análise na Microsoft Store e estará disponível aqui em
-breve. Enquanto isso, use o MetaVidence no navegador.
-
-## Mac
-
-Para Macs com chip Apple (M1 em diante) e macOS 12 ou mais novo. Para conferir o
-seu, abra o menu Apple e depois **Sobre Este Mac**: a linha **Chip** deve dizer
-Apple M. Em Mac com processador Intel, use o MetaVidence no navegador.
-
-[Baixar para Mac](https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg){.btn .btn-primary .mv-download}
-
-1. Abra o arquivo baixado, `MetaVidence-mac-arm64.dmg`.
-2. Na janela que aparece, arraste o **MetaVidence** para a pasta
-   **Aplicativos**.
-3. Ejete o disco do MetaVidence na barra lateral do Finder. Depois você pode
-   apagar o `.dmg`.
-4. Abra o MetaVidence pelo Launchpad ou pela pasta Aplicativos. Na primeira vez,
-   o macOS pergunta se você quer abrir um app baixado da internet: clique em
-   **Abrir**.
-
-Para desinstalar, arraste o MetaVidence de Aplicativos para o Lixo.
-
-::: {.callout-note}
-## A primeira abertura demora um pouco mais
-O app inicia a sua própria cópia do R em segundo plano. Nas próximas vezes a
-janela aparece em poucos segundos. Daí em diante é o mesmo
-[fluxo em três passos](flow.qmd).
-:::
+{{< include _download.qmd >}}

@@ -1,0 +1,33 @@
+<!-- Usado por get-started.qmd e index.qmd (include do Quarto). -->
+
+:::: {.mv-platforms}
+
+::: {.mv-platform}
+### Windows
+
+<!-- Ate a listagem da Microsoft Store ficar publica. Depois, restaurar o
+botao e os passos pelo historico do git (commit 47a237c). -->
+
+[Em breve]{.mv-soon}
+
+O app para Windows está em análise na Microsoft Store e estará disponível aqui
+em breve. Enquanto isso, use o MetaVidence no navegador.
+:::
+
+::: {.mv-platform}
+### Mac
+
+Para Macs com chip Apple (M1 em diante) e macOS 12 ou mais novo. Em Mac Intel,
+use o MetaVidence no navegador.
+
+[Baixar para Mac](https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg){.btn .btn-primary .mv-download}
+
+1. Abra o `.dmg` baixado.
+2. Arraste o **MetaVidence** para a pasta **Aplicativos**.
+3. Abra o MetaVidence pelo Launchpad. Na primeira vez, clique em **Abrir**
+   quando o macOS perguntar sobre o app baixado da internet.
+
+Para desinstalar, arraste o MetaVidence de Aplicativos para o Lixo.
+:::
+
+::::

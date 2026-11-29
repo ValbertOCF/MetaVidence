@@ -42,3 +42,7 @@ If MetaVidence produced results you are publishing,
 [cite MetaVidence and the analysis packages](how-to-cite.qmd). Citations are what
 keep this free academic tool alive and maintained, and recording which software
 produced your numbers is part of a reproducible analysis.
+
+## Download the app {#download}
+
+{{< include _download.qmd >}}

@@ -114,9 +114,8 @@ file.copy(privacy_file, file.path(out_dir, "privacy.html"), overwrite = TRUE)
 writeLines(c(
   "/download  /tutorials/en/get-started#desktop  302",
   "/baixar    /tutorials/pt/get-started#desktop  302",
-  "/mac       https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg  302"
-  ## Add once the Store listing is public:
-  ## "/windows   https://apps.microsoft.com/detail/9NQCRHSW8P50  302"
+  "/mac       https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg  302",
+  "/windows   https://apps.microsoft.com/detail/9NQCRHSW8P50  302"
 ), file.path(out_dir, "_redirects"))
 index <- sub("</title>",
              "</title>

@@ -5,13 +5,16 @@
 ::: {.mv-platform}
 ### Windows
 
-<!-- Until the Microsoft Store listing is public. Then restore the button and
-the steps from git history (commit 47a237c). -->
+For Windows 10 or 11, 64-bit. Installed and updated through the Microsoft
+Store.
 
-[Coming soon]{.mv-soon}
+[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9NQCRHSW8P50){.btn .btn-primary .mv-download}
 
-The Windows app is under review in the Microsoft Store and will be available
-here soon. Meanwhile, use MetaVidence in the browser.
+1. Click **Get** (or **Install**) on the MetaVidence page in the Store.
+2. When it finishes, open MetaVidence from the Start menu.
+
+To uninstall, right-click MetaVidence in the Start menu and choose
+**Uninstall**.
 :::
 
 ::: {.mv-platform}

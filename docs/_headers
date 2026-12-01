@@ -9,3 +9,6 @@
 
 /shinylive/:file
   Cache-Control: public, max-age=3600
+
+/tutorials/*
+  Cache-Control: public, max-age=0, must-revalidate

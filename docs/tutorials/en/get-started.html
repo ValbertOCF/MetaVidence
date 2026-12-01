@@ -6,7 +6,7 @@
 
 <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
 
-<meta name="description" content="Open MetaVidence in the browser or install it as an R package, and run your first meta-analysis without coding.">
+<meta name="description" content="Open MetaVidence in the browser or download the desktop app for Windows or Mac, and do your first meta-analysis without coding.">
 
 <title>Getting Started With MetaVidence – MetaVidence</title>
 <style>
@@ -20,40 +20,6 @@ ul.task-list li input[type="checkbox"] {
   width: 0.8em;
   margin: 0 0.8em 0.2em -1em; /* quarto-specific, see https://github.com/quarto-dev/quarto-cli/issues/4556 */ 
   vertical-align: middle;
-}
-/* CSS for syntax highlighting */
-pre > code.sourceCode { white-space: pre; position: relative; }
-pre > code.sourceCode > span { line-height: 1.25; }
-pre > code.sourceCode > span:empty { height: 1.2em; }
-.sourceCode { overflow: visible; }
-code.sourceCode > span { color: inherit; text-decoration: inherit; }
-div.sourceCode { margin: 1em 0; }
-pre.sourceCode { margin: 0; }
-@media screen {
-div.sourceCode { overflow: auto; }
-}
-@media print {
-pre > code.sourceCode { white-space: pre-wrap; }
-pre > code.sourceCode > span { display: inline-block; text-indent: -5em; padding-left: 5em; }
-}
-pre.numberSource code
-  { counter-reset: source-line 0; }
-pre.numberSource code > span
-  { position: relative; left: -4em; counter-increment: source-line; }
-pre.numberSource code > span > a:first-child::before
-  { content: counter(source-line);
-    position: relative; left: -1em; text-align: right; vertical-align: baseline;
-    border: none; display: inline-block;
-    -webkit-touch-callout: none; -webkit-user-select: none;
-    -khtml-user-select: none; -moz-user-select: none;
-    -ms-user-select: none; user-select: none;
-    padding: 0 4px; width: 4em;
-  }
-pre.numberSource { margin-left: 3em;  padding-left: 4px; }
-div.sourceCode
-  {   }
-@media screen {
-pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
 }
 </style>
 
@@ -130,7 +96,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
   </li>  
   <li class="nav-item">
     <a class="nav-link active" href="./get-started.html" aria-current="page"> 
-<span class="menu-text">Get started</span></a>
+<span class="menu-text">Get started / Download</span></a>
   </li>  
   <li class="nav-item">
     <a class="nav-link" href="./flow.html"> 
@@ -201,22 +167,8 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
     <h2 id="toc-title">On this page</h2>
    
   <ul>
-  <li><a href="#in-the-browser" id="toc-in-the-browser" class="nav-link active" data-scroll-target="#in-the-browser">In the browser</a>
-  <ul class="collapse">
-  <li><a href="#open-the-site" id="toc-open-the-site" class="nav-link" data-scroll-target="#open-the-site">1. Open the site</a></li>
-  <li><a href="#wait-for-the-first-load" id="toc-wait-for-the-first-load" class="nav-link" data-scroll-target="#wait-for-the-first-load">2. Wait for the first load</a></li>
-  <li><a href="#follow-the-flow" id="toc-follow-the-flow" class="nav-link" data-scroll-target="#follow-the-flow">3. Follow the flow</a></li>
-  </ul></li>
-  <li><a href="#in-r-on-your-own-computer" id="toc-in-r-on-your-own-computer" class="nav-link" data-scroll-target="#in-r-on-your-own-computer">In R, on your own computer</a>
-  <ul class="collapse">
-  <li><a href="#install-r" id="toc-install-r" class="nav-link" data-scroll-target="#install-r">1. Install R</a></li>
-  <li><a href="#install-rstudio" id="toc-install-rstudio" class="nav-link" data-scroll-target="#install-rstudio">2. Install RStudio</a></li>
-  <li><a href="#open-rstudio-and-find-the-console" id="toc-open-rstudio-and-find-the-console" class="nav-link" data-scroll-target="#open-rstudio-and-find-the-console">3. Open RStudio and find the Console</a></li>
-  <li><a href="#install-the-package" id="toc-install-the-package" class="nav-link" data-scroll-target="#install-the-package">4. Install the package</a></li>
-  <li><a href="#run-metavidence" id="toc-run-metavidence" class="nav-link" data-scroll-target="#run-metavidence">5. Run MetaVidence</a></li>
-  <li><a href="#next-times" id="toc-next-times" class="nav-link" data-scroll-target="#next-times">6. Next times</a></li>
-  <li><a href="#if-something-goes-wrong" id="toc-if-something-goes-wrong" class="nav-link" data-scroll-target="#if-something-goes-wrong">If something goes wrong</a></li>
-  </ul></li>
+  <li><a href="#in-the-browser" id="toc-in-the-browser" class="nav-link active" data-scroll-target="#in-the-browser">In the browser</a></li>
+  <li><a href="#desktop" id="toc-desktop" class="nav-link" data-scroll-target="#desktop">Desktop app (Windows and Mac)</a></li>
   </ul>
 </nav>
     </div>
@@ -226,7 +178,7 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 <header id="title-block-header" class="quarto-title-block default">
 <div class="quarto-title">
 <h1 class="title">Getting Started With MetaVidence</h1>
-<p class="subtitle lead">Open it in the browser, or install R and run it on your own computer</p>
+<p class="subtitle lead">Open it in the browser, or download the app for Windows or Mac</p>
 </div>
 
 
@@ -243,100 +195,39 @@ pre > code.sourceCode > span > a:first-child::before { text-decoration: underlin
 </header>
 
 
-<p>There are two ways to use MetaVidence, and both do exactly the same maths. Start with the browser, which asks you to install nothing. If you are going to use it often, the R route is worth it: it opens much faster and works without an internet connection.</p>
+<p>There are two ways to use MetaVidence, and both do exactly the same maths. Start with the browser, which asks you to install nothing. If you are going to use it often, <a href="#desktop">download the desktop app</a>: it opens in seconds and works without an internet connection.</p>
 <section id="in-the-browser" class="level1">
 <h1>In the browser</h1>
-<section id="open-the-site" class="level2">
-<h2 class="anchored" data-anchor-id="open-the-site">1. Open the site</h2>
-<p>Go to <a href="https://metavidence.com">metavidence.com</a>. No account to create, nothing to install, no file sent to any server.</p>
+<p>Go to <a href="https://metavidence.com">metavidence.com</a>: no account, nothing to install, and your data never leave your computer. The first visit takes a few minutes while the browser downloads R; later visits start much faster. Then follow <a href="./flow.html">the three-step flow</a>.</p>
 </section>
-<section id="wait-for-the-first-load" class="level2">
-<h2 class="anchored" data-anchor-id="wait-for-the-first-load">2. Wait for the first load</h2>
-<p>On the first visit you get a screen with the word <strong>Loading</strong> and a bar. The browser is downloading R and the statistical packages compiled to run inside it. That takes a few minutes on an ordinary connection.</p>
-<p>While you wait, you can use the two links on that screen. They open in another tab and do not interrupt the loading.</p>
-<p>From the second visit on, the browser already has the files stored and starts much faster.</p>
-</section>
-<section id="follow-the-flow" class="level2">
-<h2 class="anchored" data-anchor-id="follow-the-flow">3. Follow the flow</h2>
-<p>With the app open, follow <a href="./flow.html">the three-step flow</a>: it shows how to pick the module, load the data, set the parameters and export the results.</p>
-</section>
-</section>
-<section id="in-r-on-your-own-computer" class="level1">
-<h1>In R, on your own computer</h1>
-<p>Worth it if you are going to use it a lot: it opens in seconds instead of minutes, runs offline once installed, and handles larger datasets more comfortably.</p>
-<p>You will install three things, in this order: R, RStudio and the <code>metavidence</code> package.</p>
-<section id="install-r" class="level2">
-<h2 class="anchored" data-anchor-id="install-r">1. Install R</h2>
-<p>R is the language that does the maths. RStudio on its own does nothing without it, which is why R comes first.</p>
+<section id="desktop" class="level1">
+<h1>Desktop app (Windows and Mac)</h1>
+<!-- Shared by get-started.qmd and index.qmd (Quarto include). -->
+<div class="mv-platforms">
+<section id="windows" class="level3 mv-platform">
+<h3 class="anchored" data-anchor-id="windows">Windows</h3>
+<p>For Windows 10 or 11, 64-bit. Installed and updated through the Microsoft Store.</p>
+<p><a href="https://apps.microsoft.com/detail/9NQCRHSW8P50" class="btn btn-primary mv-download">Get it from the Microsoft Store</a></p>
 <ol type="1">
-<li>Go to <a href="https://cran.r-project.org">cran.r-project.org</a>.</li>
-<li>Click the link for your system: <strong>Download R for Windows</strong>, <strong>Download R for macOS</strong> or <strong>Download R for Linux</strong>.</li>
-<li>On Windows, click <strong>base</strong> and then <strong>Download R for Windows</strong>. On macOS, pick the <code>.pkg</code> file that matches your processor: the <strong>arm64</strong> one for Macs with an Apple chip (M1 onwards) and the other one for Intel Macs.</li>
-<li>Open the downloaded file and follow the installer, accepting the defaults.</li>
+<li>Click <strong>Get</strong> (or <strong>Install</strong>) on the MetaVidence page in the Store.</li>
+<li>When it finishes, open MetaVidence from the Start menu.</li>
 </ol>
-<p>MetaVidence needs <strong>R 4.1 or newer</strong>. Any version downloaded from CRAN today qualifies.</p>
+<p>To uninstall, right-click MetaVidence in the Start menu and choose <strong>Uninstall</strong>.</p>
 </section>
-<section id="install-rstudio" class="level2">
-<h2 class="anchored" data-anchor-id="install-rstudio">2. Install RStudio</h2>
-<p>RStudio is the window through which you use R. You can live without it, but it makes everything simpler.</p>
+<section id="mac" class="level3 mv-platform">
+<h3 class="anchored" data-anchor-id="mac">Mac</h3>
+<p>For Macs with an Apple chip (M1 or later) and macOS 12 or later. On an Intel Mac, use MetaVidence in the browser.</p>
+<p><a href="https://github.com/ValbertOCF/MetaVidence/releases/latest/download/MetaVidence-mac-arm64.dmg" class="btn btn-primary mv-download">Download for Mac</a></p>
 <ol type="1">
-<li>Go to <a href="https://posit.co/download/rstudio-desktop/">posit.co/download/rstudio-desktop</a>.</li>
-<li>Download the free version, <strong>RStudio Desktop</strong>, for your system.</li>
-<li>Open the file and follow the installer.</li>
+<li>Open the downloaded <code>.dmg</code>.</li>
+<li>Drag <strong>MetaVidence</strong> onto the <strong>Applications</strong> folder.</li>
+<li>Open MetaVidence from Launchpad. The first time, click <strong>Open</strong> when macOS asks about an app downloaded from the internet.</li>
 </ol>
+<p>To uninstall, drag MetaVidence from Applications to the Trash.</p>
 </section>
-<section id="open-rstudio-and-find-the-console" class="level2">
-<h2 class="anchored" data-anchor-id="open-rstudio-and-find-the-console">3. Open RStudio and find the Console</h2>
-<p>Open RStudio. The window is split into panes; the one that matters now is the <strong>Console</strong>, usually at the bottom left, with a blinking <code>&gt;</code>.</p>
-<p>That is where you paste the commands in the next steps. Paste the line and press Enter.</p>
-</section>
-<section id="install-the-package" class="level2">
-<h2 class="anchored" data-anchor-id="install-the-package">4. Install the package</h2>
-<p>Paste this line into the Console and press Enter:</p>
-<div class="sourceCode" id="cb1"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="fu">install.packages</span>(<span class="st">"metavidence"</span>, <span class="at">repos =</span> <span class="fu">c</span>(<span class="st">"https://valbertocf.r-universe.dev"</span>, <span class="st">"https://cloud.r-project.org"</span>))</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-<p>It downloads MetaVidence from <a href="https://valbertocf.r-universe.dev">R-universe</a> and the packages it depends on, among them <code>meta</code>, <code>metafor</code>, <code>netmeta</code>, <code>lme4</code> and <code>shiny</code>, from CRAN. That is a lot of files, so the first installation takes a few minutes. Let it run until the <code>&gt;</code> comes back on its own in the Console.</p>
-<p>R may ask one of these two questions along the way:</p>
-<ul>
-<li><em>“Would you like to use a personal library instead?”</em>: answer <code>yes</code> and press Enter, and <code>yes</code> again if it asks to create it.</li>
-<li><em>“Do you want to install from sources the package which needs compilation?”</em>: answer <code>no</code> and press Enter. The prebuilt version is enough and installs far faster.</li>
-</ul>
-<p>MetaVidence has been submitted to CRAN. Once it is accepted, this becomes a single line, <code>install.packages("metavidence")</code>, and this page will say so.</p>
-</section>
-<section id="run-metavidence" class="level2">
-<h2 class="anchored" data-anchor-id="run-metavidence">5. Run MetaVidence</h2>
-<p>Once the installation finishes, paste:</p>
-<div class="sourceCode" id="cb2"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a>metavidence<span class="sc">::</span><span class="fu">run_app</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-<p>MetaVidence opens in an RStudio window or in your browser, looking exactly like the online version. From here on it is the same three-step flow.</p>
-<div class="callout callout-style-default callout-important callout-titled">
-<div class="callout-header d-flex align-content-center">
-<div class="callout-icon-container">
-<i class="callout-icon"></i>
 </div>
-<div class="callout-title-container flex-fill">
-The Console stays busy while the app runs
-</div>
-</div>
-<div class="callout-body-container callout-body">
-<p>That is normal: R is serving the application. To get the Console back, close the MetaVidence window or click the stop symbol (the red square) in the corner of the Console.</p>
-</div>
-</div>
-</section>
-<section id="next-times" class="level2">
-<h2 class="anchored" data-anchor-id="next-times">6. Next times</h2>
-<p>You install only once. After that, open RStudio and run just:</p>
-<div class="sourceCode" id="cb3"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a>metavidence<span class="sc">::</span><span class="fu">run_app</span>()</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
-<p>It works without an internet connection. To update when a new version comes out, repeat the command from step 4.</p>
-</section>
-<section id="if-something-goes-wrong" class="level2">
-<h2 class="anchored" data-anchor-id="if-something-goes-wrong">If something goes wrong</h2>
-<p><strong>The install command returns an error saying the package is not available.</strong> Check that the line was pasted whole, including the quotes. If it is correct, your R may be too old: run <code>R.version.string</code> in the Console and confirm it is 4.1 or higher.</p>
-<p><strong>The installation stops partway, on one of the packages MetaVidence depends on.</strong> Run <code>install.packages("package_name")</code> for that package alone, read its error message, then repeat the command from step 4.</p>
-<p><strong><code>run_app()</code> says there is no package called metavidence.</strong> The installation did not finish. Repeat the command from step 4 and wait for the <code>&gt;</code> to come back.</p>
-<p><strong>Nothing opens when you run <code>run_app()</code>.</strong> Force the browser with:</p>
-<div class="sourceCode" id="cb4"><pre class="sourceCode r code-with-copy"><code class="sourceCode r"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a>metavidence<span class="sc">::</span><span class="fu">run_app</span>(<span class="at">launch.browser =</span> <span class="cn">TRUE</span>)</span></code><button title="Copy to Clipboard" class="code-copy-button"><i class="bi"></i></button></pre></div>
 
 
-</section>
 </section>
 
 </main> <!-- /main -->

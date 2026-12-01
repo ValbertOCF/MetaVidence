@@ -27,3 +27,67 @@ h1, h2, h3, h4 { color: var(--ink); font-weight: 700; letter-spacing: -0.01em; }
 figure figcaption { color: var(--muted); font-size: .9rem; }
 
 .callout { border-radius: 10px; }
+
+/* Botoes de download (Comece aqui > App para computador), no azul do app. */
+.content .btn.mv-download {
+  display: inline-block;
+  margin: 4px 0 14px;
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 0;
+  font-weight: 700;
+  color: #fff;
+  background: linear-gradient(135deg, #1769e0, #2b8cff);
+  box-shadow: 0 8px 20px rgba(23,105,224,.25);
+  text-decoration: none;
+}
+.content .btn.mv-download:hover,
+.content .btn.mv-download:focus-visible { color: #fff; filter: brightness(1.06); }
+.content .mv-soon {
+  display: inline-block;
+  margin: 4px 0 10px;
+  padding: 6px 16px;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: .9rem;
+  color: #1769e0;
+  background: #eaf3ff;
+}
+
+/* Windows e Mac lado a lado; empilham na tela do celular. */
+.content .mv-platforms {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 18px;
+  margin: 10px 0 24px;
+}
+.content .mv-platform {
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 18px 20px 6px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(16,30,54,.04), 0 8px 24px rgba(16,30,54,.05);
+}
+.content .mv-platform h2,
+.content .mv-platform h3 {
+  margin-top: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+  font-size: 1.35rem;
+}
+.content .mv-platform ol { padding-left: 1.2rem; }
+/* Line the two cards up row by row (title, intro, button, steps, uninstall), so
+   the buttons sit at the same height even when one intro runs a line longer.
+   Both cards come from _download.qmd with the same five blocks; keep it so. */
+@supports (grid-template-rows: subgrid) {
+  .content .mv-platform {
+    display: grid;
+    grid-template-rows: subgrid;
+    grid-row: span 5;
+    align-content: start;
+  }
+  .content .mv-platform > * { margin-bottom: 0; }
+  .content .mv-platform > p:last-child { margin-bottom: 1rem; }
+  .content .mv-platforms { row-gap: 0; }
+  .content .mv-platform { row-gap: .75rem; margin-bottom: 18px; }
+}

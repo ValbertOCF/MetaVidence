@@ -67,7 +67,7 @@
     "href": "index.html#por-onde-começar",
     "title": "Tutoriais do MetaVidence: meta-análise sem programação",
     "section": "Por onde começar",
-    "text": "Por onde começar\n\nComece aqui mostra como abrir o MetaVidence no navegador, e como instalar o R, o RStudio e o pacote se você preferir rodar no seu computador.\nO fluxo em três passos percorre as telas de ponta a ponta: dados, parâmetros e exportação. Todo módulo funciona assim.\nA página do seu módulo trata só do que muda nele, como as colunas obrigatórias e a medida de efeito.\n\nTodo módulo traz um conjunto de dados de exemplo com 12 estudos. Vale rodar a análise com ele antes de usar os seus dados, para ver o que cada tela produz sem precisar preparar planilha nenhuma."
+    "text": "Por onde começar\n\nComece aqui mostra como abrir o MetaVidence no navegador e como baixar o app para computador (Windows ou Mac).\nO fluxo em três passos percorre as telas de ponta a ponta: dados, parâmetros e exportação. Todo módulo funciona assim.\nA página do seu módulo trata só do que muda nele, como as colunas obrigatórias e a medida de efeito.\n\nTodo módulo traz um conjunto de dados de exemplo com 12 estudos. Vale rodar a análise com ele antes de usar os seus dados, para ver o que cada tela produz sem precisar preparar planilha nenhuma."
   },
   {
     "objectID": "index.html#escolhendo-o-módulo",
@@ -84,81 +84,18 @@
     "text": "Como citar\nSe o MetaVidence produziu resultados que você vai publicar, cite o MetaVidence e os pacotes de análise. Citação é o que mantém de pé uma ferramenta acadêmica gratuita, e registrar qual software produziu os seus números faz parte de uma análise reproduzível."
   },
   {
+    "objectID": "index.html#download",
+    "href": "index.html#download",
+    "title": "Tutoriais do MetaVidence: meta-análise sem programação",
+    "section": "Baixe o app",
+    "text": "Baixe o app\n\n\n\nWindows\nPara Windows 10 ou 11, 64 bits. Instalado e atualizado pela Microsoft Store.\nBaixar na Microsoft Store\n\nNa página do MetaVidence na Store, clique em Obter (ou Instalar).\nQuando terminar, abra o MetaVidence pelo menu Iniciar.\n\nPara desinstalar, clique com o botão direito no MetaVidence no menu Iniciar e escolha Desinstalar.\n\n\nMac\nPara Macs com chip Apple (M1 em diante) e macOS 12 ou mais novo. Em Mac Intel, use o MetaVidence no navegador.\nBaixar para Mac\n\nAbra o .dmg baixado.\nArraste o MetaVidence para a pasta Aplicativos.\nAbra o MetaVidence pelo Launchpad. Na primeira vez, clique em Abrir quando o macOS perguntar sobre o app baixado da internet.\n\nPara desinstalar, arraste o MetaVidence de Aplicativos para o Lixo."
+  },
+  {
     "objectID": "get-started.html",
     "href": "get-started.html",
     "title": "Primeiros passos com o MetaVidence",
     "section": "",
-    "text": "Há duas formas de usar o MetaVidence, e as duas fazem exatamente as mesmas contas. Comece pelo navegador, que não pede instalação nenhuma. Se você for usar com frequência, vale o caminho do R, que abre bem mais rápido e funciona sem internet."
-  },
-  {
-    "objectID": "get-started.html#abra-o-site",
-    "href": "get-started.html#abra-o-site",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "1. Abra o site",
-    "text": "1. Abra o site\nVá para metavidence.com. Não precisa criar conta, nem instalar nada, nem enviar arquivo para servidor nenhum."
-  },
-  {
-    "objectID": "get-started.html#espere-o-primeiro-carregamento",
-    "href": "get-started.html#espere-o-primeiro-carregamento",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "2. Espere o primeiro carregamento",
-    "text": "2. Espere o primeiro carregamento\nNa primeira visita aparece uma tela com a palavra Loading e uma barra. O navegador está baixando o R e os pacotes estatísticos compilados para rodar dentro dele. Isso leva alguns minutos numa conexão comum.\nEnquanto espera, você pode usar os dois links da tela, que abrem em outra aba e não interrompem o carregamento.\nDa segunda vez em diante o navegador já tem os arquivos guardados e abre bem mais rápido."
-  },
-  {
-    "objectID": "get-started.html#siga-o-fluxo",
-    "href": "get-started.html#siga-o-fluxo",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "3. Siga o fluxo",
-    "text": "3. Siga o fluxo\nCom o app aberto, siga o fluxo em três passos: ele mostra como escolher o módulo, carregar os dados, ajustar os parâmetros e exportar os resultados."
-  },
-  {
-    "objectID": "get-started.html#instale-o-r",
-    "href": "get-started.html#instale-o-r",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "1. Instale o R",
-    "text": "1. Instale o R\nO R é a linguagem que faz as contas. O RStudio sozinho não funciona sem ele, por isso o R vem primeiro.\n\nVá para cran.r-project.org.\nClique no link do seu sistema: Download R for Windows, Download R for macOS ou Download R for Linux.\nNo Windows, clique em base e depois em Download R para Windows. No macOS, escolha o arquivo .pkg que corresponde ao seu processador: o de arm64 para Macs com chip Apple (M1 em diante) e o outro para Macs Intel.\nAbra o arquivo baixado e siga o instalador, aceitando as opções padrão.\n\nO MetaVidence precisa de R 4.1 ou mais novo. Qualquer versão baixada hoje do CRAN atende."
-  },
-  {
-    "objectID": "get-started.html#instale-o-rstudio",
-    "href": "get-started.html#instale-o-rstudio",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "2. Instale o RStudio",
-    "text": "2. Instale o RStudio\nO RStudio é a janela por onde você usa o R. Dá para viver sem ele, mas com ele tudo fica mais simples.\n\nVá para posit.co/download/rstudio-desktop.\nBaixe a versão gratuita, RStudio Desktop, para o seu sistema.\nAbra o arquivo e siga o instalador."
-  },
-  {
-    "objectID": "get-started.html#abra-o-rstudio-e-encontre-o-console",
-    "href": "get-started.html#abra-o-rstudio-e-encontre-o-console",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "3. Abra o RStudio e encontre o Console",
-    "text": "3. Abra o RStudio e encontre o Console\nAbra o RStudio. A janela é dividida em painéis; o que interessa agora é o Console, normalmente no canto inferior esquerdo, com um &gt; piscando.\nÉ ali que você cola os comandos dos próximos passos. Cole a linha e aperte Enter."
-  },
-  {
-    "objectID": "get-started.html#instale-o-pacote",
-    "href": "get-started.html#instale-o-pacote",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "4. Instale o pacote",
-    "text": "4. Instale o pacote\nCole esta linha no Console e aperte Enter:\ninstall.packages(\"metavidence\", repos = c(\"https://valbertocf.r-universe.dev\", \"https://cloud.r-project.org\"))\nEla baixa o MetaVidence do R-universe e os pacotes de que ele depende, entre eles meta, metafor, netmeta, lme4 e shiny, do CRAN. São muitos arquivos, então a primeira instalação demora alguns minutos. Deixe rodar até o &gt; voltar a aparecer sozinho no Console.\nO R pode fazer uma destas duas perguntas no caminho:\n\n“Would you like to use a personal library instead?”: responda yes e aperte Enter, e yes de novo se ele perguntar se pode criá-la.\n“Do you want to install from sources the package which needs compilation?”: responda no e aperte Enter. A versão pronta é suficiente e instala muito mais rápido.\n\nO MetaVidence foi submetido ao CRAN. Quando for aceito, isso vira uma linha só, install.packages(\"metavidence\"), e esta página vai dizer isso."
-  },
-  {
-    "objectID": "get-started.html#rode-o-metavidence",
-    "href": "get-started.html#rode-o-metavidence",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "5. Rode o MetaVidence",
-    "text": "5. Rode o MetaVidence\nCom a instalação terminada, cole:\nmetavidence::run_app()\nO MetaVidence abre numa janela do RStudio ou no seu navegador, com a mesma aparência da versão online. Daqui em diante é o mesmo fluxo de três passos.\n\n\n\n\n\n\nO Console fica ocupado enquanto o app roda\n\n\n\nIsso é normal: o R está servindo o aplicativo. Para voltar a usar o Console, feche a janela do MetaVidence ou clique no símbolo de parar (o quadrado vermelho) no canto do Console."
-  },
-  {
-    "objectID": "get-started.html#nas-próximas-vezes",
-    "href": "get-started.html#nas-próximas-vezes",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "6. Nas próximas vezes",
-    "text": "6. Nas próximas vezes\nInstalar é só uma vez. Depois disso, abra o RStudio e rode apenas:\nmetavidence::run_app()\nFunciona sem internet. Para atualizar quando sair uma versão nova, repita o comando do passo 4."
-  },
-  {
-    "objectID": "get-started.html#se-algo-der-errado",
-    "href": "get-started.html#se-algo-der-errado",
-    "title": "Primeiros passos com o MetaVidence",
-    "section": "Se algo der errado",
-    "text": "Se algo der errado\nO comando de instalação devolve um erro dizendo que o pacote não está disponível. Confira se a linha foi colada inteira, incluindo as aspas. Se estiver correta, pode ser uma versão de R antiga demais: rode R.version.string no Console e confirme que é 4.1 ou maior.\nA instalação para no meio, num pacote de que o MetaVidence depende. Rode install.packages(\"nome_do_pacote\") só para aquele pacote, veja a mensagem de erro dele, e depois repita o comando do passo 4.\nrun_app() diz que não existe pacote chamado metavidence. A instalação não terminou. Repita o comando do passo 4 e espere o &gt; voltar.\nNada abre ao rodar run_app(). Force o navegador com:\nmetavidence::run_app(launch.browser = TRUE)"
+    "text": "Há duas formas de usar o MetaVidence, e as duas fazem exatamente as mesmas contas. Comece pelo navegador, que não pede instalação nenhuma. Se você for usar com frequência, baixe o app para computador: ele abre em segundos e funciona sem internet.\n\nNo navegador\nVá para metavidence.com: sem conta, sem instalar nada, e seus dados não saem do seu computador. A primeira visita leva alguns minutos enquanto o navegador baixa o R; as seguintes abrem bem mais rápido. Depois siga o fluxo em três passos.\n\n\nApp para computador (Windows e Mac)\n\n\n\nWindows\nPara Windows 10 ou 11, 64 bits. Instalado e atualizado pela Microsoft Store.\nBaixar na Microsoft Store\n\nNa página do MetaVidence na Store, clique em Obter (ou Instalar).\nQuando terminar, abra o MetaVidence pelo menu Iniciar.\n\nPara desinstalar, clique com o botão direito no MetaVidence no menu Iniciar e escolha Desinstalar.\n\n\nMac\nPara Macs com chip Apple (M1 em diante) e macOS 12 ou mais novo. Em Mac Intel, use o MetaVidence no navegador.\nBaixar para Mac\n\nAbra o .dmg baixado.\nArraste o MetaVidence para a pasta Aplicativos.\nAbra o MetaVidence pelo Launchpad. Na primeira vez, clique em Abrir quando o macOS perguntar sobre o app baixado da internet.\n\nPara desinstalar, arraste o MetaVidence de Aplicativos para o Lixo."
   },
   {
     "objectID": "diagnostic.html",

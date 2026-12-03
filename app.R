@@ -1201,10 +1201,10 @@ network_binary_example_data <- function() {
       "Placebo", "Drug A",
       "Drug B", "Drug D"
     ),
-    responders = c(22, 15, 24, 16, 18, 13, 30, 21, 25, 17, 19, 20, 16, 28, 18, 15, 14, 12,
-                   26, 18, 17, 13, 23, 16, 21, 15),
-    sampleSize = c(120, 118, 130, 128, 122, 121, 150, 149, 140, 138, 137, 132, 130, 148,
-                   146, 126, 125, 124, 142, 140, 128, 127, 134, 133, 136, 135),
+    event = c(22, 15, 24, 16, 18, 13, 30, 21, 25, 17, 19, 20, 16, 28, 18, 15, 14, 12,
+              26, 18, 17, 13, 23, 16, 21, 15),
+    n = c(120, 118, 130, 128, 122, 121, 150, 149, 140, 138, 137, 132, 130, 148,
+          146, 126, 125, 124, 142, 140, 128, 127, 134, 133, 136, 135),
     check.names = FALSE
   )
 }
@@ -1242,10 +1242,10 @@ network_continuous_example_data <- function() {
     ),
     mean = c(136, 128, 134, 126, 129, 124, 138, 130, 135, 127, 129, 128, 123, 137, 125,
              126, 122, 121, 139, 130, 127, 122, 135, 127, 128, 123),
-    std.dev = c(16, 14, 17, 15, 14, 13, 18, 16, 16, 14, 15, 15, 13, 17, 14, 13, 12, 12,
-                17, 15, 14, 13, 16, 14, 15, 13),
-    sampleSize = c(120, 118, 130, 128, 122, 121, 150, 149, 140, 138, 137, 132, 130, 148,
-                   146, 126, 125, 124, 142, 140, 128, 127, 134, 133, 136, 135),
+    sd = c(16, 14, 17, 15, 14, 13, 18, 16, 16, 14, 15, 15, 13, 17, 14, 13, 12, 12,
+           17, 15, 14, 13, 16, 14, 15, 13),
+    n = c(120, 118, 130, 128, 122, 121, 150, 149, 140, 138, 137, 132, 130, 148,
+          146, 126, 125, 124, 142, 140, 128, 127, 134, 133, 136, 135),
     check.names = FALSE
   )
 }
@@ -1463,6 +1463,22 @@ normalize_study_column <- function(data) {
   data
 }
 
+# The arm-level network columns used to follow gemtc's spelling (responders,
+# sampleSize, std.dev). They now match every other module and the arguments of
+# meta::pairwise() (event, n, sd). Older spreadsheets stay valid: the old names
+# are renamed on read, but only when the new name is not already present.
+normalize_network_arm_columns <- function(data) {
+  if (is.null(data) || !is.data.frame(data)) return(data)
+  aliases <- c(responders = "event", samplesize = "n", std.dev = "sd")
+  lowered <- tolower(trimws(names(data)))
+  for (old in names(aliases)) {
+    new <- aliases[[old]]
+    hit <- which(lowered == old)
+    if (length(hit) > 0 && !new %in% names(data)) names(data)[hit[1]] <- new
+  }
+  data
+}
+
 ## -------------------------------------------------------------------------
 ## Spreadsheet validators
 ##
@@ -1638,18 +1654,19 @@ validate_diagnostic_comparative_data <- function(data) {
 # with the study column tying the arms of a trial together.
 validate_network_binary_data <- function(data) {
   data <- normalize_study_column(data)
-  required_cols <- c("study", "treatment", "responders", "sampleSize")
+  data <- normalize_network_arm_columns(data)
+  required_cols <- c("study", "treatment", "event", "n")
   problems <- required_column_problems(data, required_cols)
   if (length(problems) > 0) friendly_validation_error(problems)
 
   data$study <- trimws(as.character(data$study))
   data$treatment <- trimws(as.character(data$treatment))
-  numeric_check <- coerce_numeric_columns(data, c("responders", "sampleSize"))
+  numeric_check <- coerce_numeric_columns(data, c("event", "n"))
   data <- numeric_check$data
   problems <- c(numeric_check$problems, blank_text_problems(data, c("study", "treatment")))
-  problems <- c(problems, row_problem(data$sampleSize <= 0, "Column sampleSize must be greater than 0."))
-  problems <- c(problems, row_problem(data$responders < 0, "Column responders must be 0 or greater."))
-  problems <- c(problems, row_problem(data$responders > data$sampleSize, "Column responders cannot be greater than sampleSize."))
+  problems <- c(problems, row_problem(data$n <= 0, "Column n must be greater than 0."))
+  problems <- c(problems, row_problem(data$event < 0, "Column event must be 0 or greater."))
+  problems <- c(problems, row_problem(data$event > data$n, "Column event cannot be greater than n."))
 
   arms_per_study <- table(data$study)
   if (any(arms_per_study < 2)) {
@@ -1664,20 +1681,21 @@ validate_network_binary_data <- function(data) {
 }
 
 # Network meta-analysis from arm-level continuous data: one row per treatment
-# arm, carrying mean, std.dev and sampleSize.
+# arm, carrying mean, sd and n.
 validate_network_continuous_data <- function(data) {
   data <- normalize_study_column(data)
-  required_cols <- c("study", "treatment", "mean", "std.dev", "sampleSize")
+  data <- normalize_network_arm_columns(data)
+  required_cols <- c("study", "treatment", "mean", "sd", "n")
   problems <- required_column_problems(data, required_cols)
   if (length(problems) > 0) friendly_validation_error(problems)
 
   data$study <- trimws(as.character(data$study))
   data$treatment <- trimws(as.character(data$treatment))
-  numeric_check <- coerce_numeric_columns(data, c("mean", "std.dev", "sampleSize"))
+  numeric_check <- coerce_numeric_columns(data, c("mean", "sd", "n"))
   data <- numeric_check$data
   problems <- c(numeric_check$problems, blank_text_problems(data, c("study", "treatment")))
-  problems <- c(problems, row_problem(data[["std.dev"]] < 0, "Column std.dev must be non-negative."))
-  problems <- c(problems, row_problem(data$sampleSize <= 0, "Column sampleSize must be greater than 0."))
+  problems <- c(problems, row_problem(data$sd < 0, "Column sd must be non-negative."))
+  problems <- c(problems, row_problem(data$n <= 0, "Column n must be greater than 0."))
 
   arms_per_study <- table(data$study)
   if (any(arms_per_study < 2)) {
@@ -2104,8 +2122,8 @@ module_data_specs <- list(
   binary = list(required = c("study", "event.e", "n.e", "event.c", "n.c"), optional = c("Region", "Design", "RiskOfBias", "MeanAge", "FollowUpMonths"), example = function() binary_example_data(), batch_outcomes = c("Mortality", "Recurrence", "Serious adverse events")),
   diagnostic_single = list(required = c("study", "TP", "FP", "FN", "TN"), optional = c("Region"), example = function() diagnostic_single_example_data()),
   diagnostic_comparative = list(required = c("study", "test", "TP", "FP", "FN", "TN"), optional = c("Region"), example = function() diagnostic_comparative_example_data()),
-  network_binary = list(required = c("study", "treatment", "responders", "sampleSize"), optional = character(0), example = function() network_binary_example_data()),
-  network_continuous = list(required = c("study", "treatment", "mean", "std.dev", "sampleSize"), optional = character(0), example = function() network_continuous_example_data()),
+  network_binary = list(required = c("study", "treatment", "event", "n"), optional = character(0), example = function() network_binary_example_data()),
+  network_continuous = list(required = c("study", "treatment", "mean", "sd", "n"), optional = character(0), example = function() network_continuous_example_data()),
   network_precalc_ci = list(required = c("study", "treat1", "treat2", "TE", "lower", "upper"), optional = character(0), example = function() network_precalc_ci_example_data()),
   cont_mean = list(required = c("study", "n.e", "n.c"), data_cols = CONT_OUTCOME_COLS, optional = c("mean.e", "sd.e", "median.e", "q1.e", "q3.e", "min.e", "max.e", "mean.c", "sd.c", "median.c", "q1.c", "q3.c", "min.c", "max.c", "Region", "Design", "RiskOfBias", "MeanAge", "FollowUpMonths"), example = function() continuous_mean_example_data(), batch_outcomes = c("Pain score", "Length of stay", "Quality of life")),
   precalc_te_ci = list(required = c("study", "TE", "lower", "upper"), optional = c("n.e", "n.c", "Region", "Design", "RiskOfBias", "MeanAge", "FollowUpMonths"), example = function() precalc_te_ci_example_data(), batch_outcomes = c("Overall survival", "Progression-free survival", "Recurrence-free survival")),
@@ -2291,9 +2309,9 @@ network_binary_data_check_summary <- function(data) {
   missing_cols <- setdiff(required_cols, names(data))
   problems <- character(0)
   if (length(missing_cols) > 0) problems <- c(problems, paste("missing:", paste(missing_cols, collapse = ", ")))
-  if (all(c("responders", "sampleSize") %in% names(data))) {
-    if (any(data$responders > data$sampleSize, na.rm = TRUE)) problems <- c(problems, "responders is greater than sampleSize")
-    if (any(data$sampleSize <= 0, na.rm = TRUE)) problems <- c(problems, "sampleSize must be greater than 0")
+  if (all(c("event", "n") %in% names(data))) {
+    if (any(data$event > data$n, na.rm = TRUE)) problems <- c(problems, "event is greater than n")
+    if (any(data$n <= 0, na.rm = TRUE)) problems <- c(problems, "n must be greater than 0")
   }
   if ("study" %in% names(data)) {
     arms_per_study <- table(data$study)
@@ -2329,8 +2347,8 @@ network_continuous_data_check_summary <- function(data) {
   missing_cols <- setdiff(required_cols, names(data))
   problems <- character(0)
   if (length(missing_cols) > 0) problems <- c(problems, paste("missing:", paste(missing_cols, collapse = ", ")))
-  if ("std.dev" %in% names(data) && any(data[["std.dev"]] < 0, na.rm = TRUE)) problems <- c(problems, "std.dev must be non-negative")
-  if ("sampleSize" %in% names(data) && any(data$sampleSize <= 0, na.rm = TRUE)) problems <- c(problems, "sampleSize must be greater than 0")
+  if ("sd" %in% names(data) && any(data$sd < 0, na.rm = TRUE)) problems <- c(problems, "sd must be non-negative")
+  if ("n" %in% names(data) && any(data$n <= 0, na.rm = TRUE)) problems <- c(problems, "n must be greater than 0")
   if ("study" %in% names(data)) {
     arms_per_study <- table(data$study)
     if (any(arms_per_study < 2)) problems <- c(problems, "each study must include at least two arms")
@@ -2714,13 +2732,13 @@ network_page <- function() {
         "go_network_binary",
         "Binary outcome",
         "Arm-level counts: one row per treatment arm in each study.",
-        c("study", "treatment", "responders", "sampleSize")
+        c("study", "treatment", "event", "n")
       ),
       workflow_option_card(
         "go_network_continuous",
         "Continuous outcome",
         "Arm-level means and standard deviations for each treatment arm.",
-        c("study", "treatment", "mean", "std.dev", "sampleSize")
+        c("study", "treatment", "mean", "sd", "n")
       ),
       workflow_option_card(
         "go_network_precalculated",
@@ -3088,7 +3106,7 @@ network_binary_page <- function() {
             class = "analysis-card",
             tags$h3("Single outcome"),
             tags$p(class = "help-text", "Upload one arm-level table, paste from Google Sheets, or load the example dataset."),
-            tags$p(class = "help-text required-columns", HTML("<strong>Required columns (use these exact Excel column names):</strong><br><strong>study</strong>: study name or trial identifier. Each treatment arm from the same study must use the same study value.<br><strong>treatment</strong>: treatment or intervention name.<br><strong>responders</strong>: number of events/responders in that treatment arm.<br><strong>sampleSize</strong>: total sample size in that treatment arm.")),
+            tags$p(class = "help-text required-columns", HTML("<strong>Required columns (use these exact Excel column names):</strong><br><strong>study</strong>: study name or trial identifier. Each treatment arm from the same study must use the same study value.<br><strong>treatment</strong>: treatment or intervention name.<br><strong>event</strong>: number of patients with the event in that treatment arm.<br><strong>n</strong>: total number of patients in that treatment arm.")),
             actionButton("load_network_binary_example", "Load example dataset", class = "primary-action"),
             downloadButton("download_network_binary_template", "Download XLSX template", class = "secondary-button"),
             tags$hr(),
@@ -3100,7 +3118,7 @@ network_binary_page <- function() {
             textAreaInput(
               "network_binary_paste",
               "Paste data from Google Sheets",
-              placeholder = "study\ttreatment\tresponders\tsampleSize\nStudy 1\tDrug A\t12\t100\nStudy 1\tPlacebo\t20\t100",
+              placeholder = "study\ttreatment\tevent\tn\nStudy 1\tDrug A\t12\t100\nStudy 1\tPlacebo\t20\t100",
               rows = 10
             ),
             actionButton("use_network_binary_paste", "Use pasted data", class = "primary-action outline-action"),
@@ -5442,8 +5460,8 @@ analyze_network_binary <- function(data, params) {
 
   pairwise_object <- meta::pairwise(
     treat = treatment,
-    event = responders,
-    n = sampleSize,
+    event = event,
+    n = n,
     data = data,
     studlab = study,
     sm = params$sm,
@@ -5493,8 +5511,8 @@ analyze_network_continuous <- function(data, params) {
   pairwise_object <- meta::pairwise(
     treat = treatment,
     mean = mean,
-    sd = std.dev,
-    n = sampleSize,
+    sd = sd,
+    n = n,
     data = data,
     studlab = study,
     sm = params$sm,
@@ -5670,9 +5688,9 @@ plot_network_binary_graph <- function(result, col_points = "darkblue") {
     trts <- if ("treatment" %in% names(result$data)) sort(unique(result$data$treatment)) else sort(unique(c(result$data$treat1, result$data$treat2)))
   }
 
-  if ("sampleSize" %in% names(result$data) && "treatment" %in% names(result$data)) {
-    treatment_counts <- stats::aggregate(sampleSize ~ treatment, data = result$data, sum)
-    labels <- paste0(treatment_counts$treatment, " (n=", treatment_counts$sampleSize, ")")
+  if ("n" %in% names(result$data) && "treatment" %in% names(result$data)) {
+    treatment_counts <- stats::aggregate(n ~ treatment, data = result$data, sum)
+    labels <- paste0(treatment_counts$treatment, " (n=", treatment_counts$n, ")")
     names(labels) <- treatment_counts$treatment
   } else if (all(c("treat1", "treat2") %in% names(result$data))) {
     comparison_counts <- table(c(result$data$treat1, result$data$treat2))
@@ -5945,7 +5963,7 @@ network_continuous_page <- function() {
             class = "analysis-card",
             tags$h3("Single outcome"),
             tags$p(class = "help-text", "Upload one arm-level table, paste from Google Sheets, or load the example dataset."),
-            tags$p(class = "help-text required-columns", HTML("<strong>Required columns (use these exact Excel column names):</strong><br><strong>study</strong>: study name or trial identifier. Each treatment arm from the same study must use the same study value.<br><strong>treatment</strong>: treatment or intervention name.<br><strong>mean</strong>: mean outcome value in that treatment arm.<br><strong>std.dev</strong>: standard deviation in that treatment arm.<br><strong>sampleSize</strong>: total sample size in that treatment arm.")),
+            tags$p(class = "help-text required-columns", HTML("<strong>Required columns (use these exact Excel column names):</strong><br><strong>study</strong>: study name or trial identifier. Each treatment arm from the same study must use the same study value.<br><strong>treatment</strong>: treatment or intervention name.<br><strong>mean</strong>: mean outcome value in that treatment arm.<br><strong>sd</strong>: standard deviation in that treatment arm.<br><strong>n</strong>: total number of patients in that treatment arm.")),
             actionButton("load_network_cont_example", "Load example dataset", class = "primary-action"),
             downloadButton("download_network_continuous_template", "Download XLSX template", class = "secondary-button"),
             tags$hr(),
@@ -5957,7 +5975,7 @@ network_continuous_page <- function() {
             textAreaInput(
               "network_cont_paste",
               "Paste data from Google Sheets",
-              placeholder = "study\ttreatment\tmean\tstd.dev\tsampleSize\nStudy 1\tDrug A\t128\t14\t100\nStudy 1\tPlacebo\t136\t16\t100",
+              placeholder = "study\ttreatment\tmean\tsd\tn\nStudy 1\tDrug A\t128\t14\t100\nStudy 1\tPlacebo\t136\t16\t100",
               rows = 10
             ),
             actionButton("use_network_cont_paste", "Use pasted data", class = "primary-action outline-action"),

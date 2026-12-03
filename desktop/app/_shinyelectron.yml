@@ -1,7 +1,7 @@
 # shinyelectron settings for the macOS app (built by .github/workflows/desktop-mac.yml).
 app:
   name: "MetaVidence"
-  version: "1.0.0"
+  version: "1.0.1"
 
 build:
   type: "r-shiny"

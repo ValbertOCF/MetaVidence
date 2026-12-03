@@ -16,7 +16,7 @@ diferentes aqui.
 O formato é longo, uma linha por braço, e não por estudo. Não há colunas `.e` e
 `.c`: os estudos se repetem, uma vez para cada braço.
 
-| `study` | `treatment` | `responders` | `sampleSize` |
+| `study` | `treatment` | `event` | `n` |
 |---|---|---|---|
 | Study A | Drug A | 12 | 120 |
 | Study A | Drug B | 20 | 118 |
@@ -27,8 +27,8 @@ São três submódulos:
 
 | Submódulo | Colunas obrigatórias |
 |---|---|
-| Binário | `study`, `treatment`, `responders`, `sampleSize` |
-| Contínuo | `study`, `treatment`, `mean`, `std.dev`, `sampleSize` |
+| Binário | `study`, `treatment`, `event`, `n` |
+| Contínuo | `study`, `treatment`, `mean`, `sd`, `n` |
 | Pré-calculado | `study`, `treat1`, `treat2`, `TE`, `lower`, `upper` |
 
 No submódulo pré-calculado a linha é uma comparação, não um braço, por isso

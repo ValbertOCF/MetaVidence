@@ -17,7 +17,7 @@ different here.
 The format is long, one row per arm rather than per study. There are no `.e` and
 `.c` columns: studies repeat, once for each arm.
 
-| `study` | `treatment` | `responders` | `sampleSize` |
+| `study` | `treatment` | `event` | `n` |
 |---|---|---|---|
 | Study A | Drug A | 12 | 120 |
 | Study A | Drug B | 20 | 118 |
@@ -28,8 +28,8 @@ There are three submodules:
 
 | Submodule | Required columns |
 |---|---|
-| Binary | `study`, `treatment`, `responders`, `sampleSize` |
-| Continuous | `study`, `treatment`, `mean`, `std.dev`, `sampleSize` |
+| Binary | `study`, `treatment`, `event`, `n` |
+| Continuous | `study`, `treatment`, `mean`, `sd`, `n` |
 | Pre-calculated | `study`, `treat1`, `treat2`, `TE`, `lower`, `upper` |
 
 In the pre-calculated submodule a row is a comparison, not an arm, which is why

@@ -1610,11 +1610,34 @@ validate_diagnostic_single_data <- function(data) {
   problems <- c(problems, row_problem(data$FP < 0, "Column FP must be 0 or greater."))
   problems <- c(problems, row_problem(data$FN < 0, "Column FN must be 0 or greater."))
   problems <- c(problems, row_problem(data$TN < 0, "Column TN must be 0 or greater."))
-  problems <- c(problems, row_problem((data$TP + data$FN) <= 0, "Each study must have TP + FN greater than 0."))
-  problems <- c(problems, row_problem((data$TN + data$FP) <= 0, "Each study must have TN + FP greater than 0."))
+  # A study with no diseased participants still informs specificity, and one with
+  # no non-diseased still informs sensitivity. The binomial GLMM takes such a row
+  # with n = 0 in the empty arm, which adds nothing to the likelihood, and Meta-DiSc
+  # 2.0 keeps them the same way. Refusing them changed the published result of a
+  # review in the DTA test (design/dta_metadisc/bivariado), so they are accepted
+  # and named in a warning instead. A row with no participants at all is an error.
+  problems <- c(problems, row_problem((data$TP + data$FN + data$TN + data$FP) <= 0,
+                                      "Each study must have at least one participant (TP + FP + FN + TN greater than 0)."))
+  if (length(problems) == 0) {
+    if (sum(data$TP + data$FN > 0) < 2) problems <- c(problems, "At least two studies must include diseased participants (TP + FN greater than 0).")
+    if (sum(data$TN + data$FP > 0) < 2) problems <- c(problems, "At least two studies must include non-diseased participants (TN + FP greater than 0).")
+  }
   friendly_validation_error(problems)
 
   data
+}
+
+# Names the studies that inform only one of the two accuracy measures.
+diagnostic_single_class_warning <- function(data) {
+  so_sens <- data$study[(data$TN + data$FP) <= 0]
+  so_spec <- data$study[(data$TP + data$FN) <= 0]
+  partes <- c(
+    if (length(so_sens) > 0) paste0(length(so_sens), if (length(so_sens) == 1) " study has" else " studies have",
+                                    " no non-diseased participants and inform sensitivity only: ", paste(so_sens, collapse = ", "), "."),
+    if (length(so_spec) > 0) paste0(length(so_spec), if (length(so_spec) == 1) " study has" else " studies have",
+                                    " no diseased participants and inform specificity only: ", paste(so_spec, collapse = ", "), "."))
+  if (length(partes) == 0) return(NULL)
+  paste(c(partes, "They stay in the bivariate model with an empty arm and are left out of the forest plot of the missing measure."), collapse = " ")
 }
 
 # Two or more diagnostic tests compared: the same 2x2 cells plus a test column,
@@ -2256,8 +2279,14 @@ data_check_summary <- function(data, required_cols, optional_analyses = TRUE, me
   if (all(c("event", "n") %in% names(data)) && any(data$event > data$n, na.rm = TRUE)) problems <- c(problems, "event is greater than n")
   if (all(c("event.e", "n.e") %in% names(data)) && any(data$event.e > data$n.e, na.rm = TRUE)) problems <- c(problems, "event.e is greater than n.e")
   if (all(c("event.c", "n.c") %in% names(data)) && any(data$event.c > data$n.c, na.rm = TRUE)) problems <- c(problems, "event.c is greater than n.c")
-  if (all(c("TP", "FN") %in% names(data)) && any((data$TP + data$FN) <= 0, na.rm = TRUE)) problems <- c(problems, "TP + FN must be greater than 0")
-  if (all(c("TN", "FP") %in% names(data)) && any((data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "TN + FP must be greater than 0")
+  # The comparative module still needs both arms in every row; the single-test
+  # module accepts a study with one empty arm (see validate_diagnostic_single_data).
+  if (all(c("TP", "FN", "TN", "FP") %in% names(data)) && !"test" %in% names(data)) {
+    if (any((data$TP + data$FN + data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "a study has no participants (TP + FP + FN + TN is 0)")
+  } else {
+    if (all(c("TP", "FN") %in% names(data)) && any((data$TP + data$FN) <= 0, na.rm = TRUE)) problems <- c(problems, "TP + FN must be greater than 0")
+    if (all(c("TN", "FP") %in% names(data)) && any((data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "TN + FP must be greater than 0")
+  }
   for (col in intersect(c("n", "n.e", "n.c"), names(data))) {
     if (any(data[[col]] <= 0, na.rm = TRUE)) problems <- c(problems, paste(col, "must be greater than 0"))
   }
@@ -4829,10 +4858,53 @@ dta_glmer <- function(formula, long) {
   for (opt in c("bobyqa", "Nelder_Mead", "nloptwrap")) {
     fit <- ajusta(opt)
     if (is.null(fit)) next
-    if (is.null(dta_convergence_problem(fit))) return(fit)
+    if (is.null(dta_convergence_problem(fit))) return(dta_hessian_on_boundary(fit, formula, long))
     if (is.null(melhor) || as.numeric(stats::logLik(fit)) > as.numeric(stats::logLik(melhor))) melhor <- fit
   }
-  melhor
+  dta_hessian_on_boundary(melhor, formula, long)
+}
+
+# lme4 computes the finite-difference Hessian only when the fit lies inside the
+# parameter space. On the boundary (a variance at zero or a correlation at +-1,
+# common in DTA with few studies or zero cells) it skips it, and vcov() falls
+# back to an approximation that treats the variances as known, so the confidence
+# intervals come out too narrow. Found when reproducing published Meta-DiSc 2.0
+# analyses: same estimate and same likelihood, but a sensitivity CI of 0.80-0.92
+# instead of 0.74-0.94, only because the optimizer stopped at exactly 0 rather
+# than at 2e-4. Here the Hessian is computed the way lme4 computes it inside the
+# space (central differences of the Laplace deviance, step 1e-4), so a fit on
+# the boundary is treated like any other. Interior fits are returned untouched.
+dta_hessian_on_boundary <- function(fit, formula, long) {
+  if (is.null(fit) || !is.null(fit@optinfo$derivs$Hessian)) return(fit)
+  dev <- tryCatch(lme4::glmer(formula, data = long, family = stats::binomial, nAGQ = 1,
+                              devFunOnly = TRUE), error = function(e) NULL)
+  if (is.null(dev)) return(fit)
+  x <- c(lme4::getME(fit, "theta"), lme4::fixef(fit))
+  derivs <- tryCatch(dta_central_derivs(dev, x), error = function(e) NULL)
+  if (is.null(derivs) || any(!is.finite(derivs$Hessian))) return(fit)
+  novo <- fit
+  novo@optinfo$derivs <- derivs
+  V <- tryCatch(as.matrix(suppressWarnings(stats::vcov(novo))), error = function(e) NULL)
+  if (is.null(V) || any(!is.finite(diag(V))) || any(diag(V) <= 0)) return(fit)
+  novo
+}
+
+# Gradient and Hessian by central differences, the same formulas as lme4's
+# internal deriv12 without bounds.
+dta_central_derivs <- function(fun, x, delta = 1e-4) {
+  nx <- length(x); fx <- fun(x)
+  H <- matrix(NA_real_, nx, nx); g <- numeric(nx)
+  passo <- function(i, s) { e <- numeric(nx); e[i] <- s * delta; e }
+  for (j in seq_len(nx)) {
+    fadd <- fun(x + passo(j, 1)); fsub <- fun(x + passo(j, -1))
+    H[j, j] <- (fadd - 2 * fx + fsub) / delta^2
+    g[j] <- (fadd - fsub) / (2 * delta)
+    for (i in seq_len(j - 1L)) {
+      H[i, j] <- H[j, i] <- (fun(x + passo(i, 1) + passo(j, 1)) - fun(x + passo(i, -1) + passo(j, 1)) -
+                             fun(x + passo(i, 1) + passo(j, -1)) + fun(x + passo(i, -1) + passo(j, -1))) / (2 * delta)^2
+    }
+  }
+  list(gradient = g, Hessian = H)
 }
 
 # The optimizer that produced the fit, as the methods text should name it. The
@@ -4997,9 +5069,11 @@ analyze_diagnostic_single <- function(data, params) {
   # rules out pooling sensitivity and specificity separately, because it ignores
   # the correlation between them induced by threshold variation. Every summary
   # the user sees comes from the bivariate fit below.
+  # metaprop refuses n = 0, so each forest lists only the studies that have that arm.
   proporcao <- function(evento, total) {
+    tem <- total > 0
     args <- list(
-      event = evento, n = total, studlab = data$study, data = data,
+      event = evento[tem], n = total[tem], studlab = data$study[tem], data = data[tem, , drop = FALSE],
       random = model_flags$random, common = model_flags$common,
       sm = params$sm, method.ci = params$method_ci, method.tau = params$method_tau
     )
@@ -5034,8 +5108,9 @@ analyze_diagnostic_single <- function(data, params) {
   sens <- data$TP / (data$TP + data$FN)
   spec <- data$TN / (data$TN + data$FP)
   fpr <- 1 - spec
-  threshold_spearman <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "spearman"))
-  threshold_pearson <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "pearson"))
+  # A study with an empty arm has no point in ROC space, so it is left out here.
+  threshold_spearman <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "spearman", use = "complete.obs"))
+  threshold_pearson <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "pearson", use = "complete.obs"))
 
   list(
     outcome_name = params$outcome_name,
@@ -5044,6 +5119,7 @@ analyze_diagnostic_single <- function(data, params) {
     specificity = specificity_object,
     dor = dor_object,
     few_studies_warning = diagnostic_few_studies_warning(nrow(data)),
+    single_class_warning = diagnostic_single_class_warning(data),
     bivariate = bivariate,
     bivariate_error = bivariate_error,
     threshold_spearman = threshold_spearman,
@@ -7311,14 +7387,24 @@ methods_diagnostic_paragraphs <- function(result, module, doc) {
                      "(Laplace approximation) with the ", dta_methods_optimizer(result, identical(module, "diagnostic_single")), " optimizer.")
 
   if (identical(module, "diagnostic_single")) {
-    k <- nrow(result$data)
+    # Deeks' test runs on the DOR of each study, so a study with an empty arm drops out.
+    k <- sum((result$data$TP + result$data$FN) > 0 & (result$data$TN + result$data$FP) > 0)
     pooled <- paste0("For each study, the numbers of true positives, false positives, false negatives and true negatives were extracted. Sensitivity and specificity were pooled jointly with ",
                      model_core, ". ", fit_text,
                      " Summary sensitivity, specificity and diagnostic odds ratio (DOR) were reported with 95% confidence intervals, the variance of the log DOR being derived from the covariance of the two logit estimates, and 95% confidence and prediction regions were drawn around the summary point in receiver operating characteristic space.")
     display <- paste0("Study-level sensitivity and specificity were displayed in forest plots with Clopper-Pearson 95% confidence intervals; they were not pooled separately. A threshold effect was explored with the Spearman correlation between logit sensitivity and logit false-positive rate. Small-study effects were assessed with Deeks' funnel plot asymmetry test",
                       methods_cite(doc, "deeks2005"), " when at least 10 studies were available, with a continuity correction of 0.5 added to every 2 × 2 table",
                       if (k < 10) paste0("; with ", k, " studies in this analysis, the test was not performed.") else ".")
-    return(list(paste(software, pooled, display)))
+    d <- result$data
+    n_so_sens <- sum((d$TN + d$FP) <= 0)
+    n_so_spec <- sum((d$TP + d$FN) <= 0)
+    one_arm <- if (n_so_sens + n_so_spec > 0) {
+      paste0(" Studies with no ", if (n_so_spec == 0) "non-diseased" else if (n_so_sens == 0) "diseased" else "diseased or no non-diseased",
+             " participants (", n_so_sens + n_so_spec, ") were kept in the model with an empty arm, so they informed only ",
+             if (n_so_spec == 0) "sensitivity" else if (n_so_sens == 0) "specificity" else "the measure they reported",
+             ", and they were left out of the threshold correlation and of Deeks' test.")
+    } else ""
+    return(list(paste0(paste(software, pooled, display), one_arm)))
   }
 
   pooled <- paste0("For each study and test, the numbers of true positives, false positives, false negatives and true negatives were extracted. The two tests (", result$test_a, " and ", result$test_b, ") were compared in a single ",
@@ -9224,6 +9310,7 @@ server <- function(input, output, session) {
     }
     cat(paste(diagnostic_bivariate_lines(result$bivariate), collapse = "\n"), "\n\n")
     if (!is.null(result$few_studies_warning)) cat(result$few_studies_warning, "\n\n")
+    if (!is.null(result$single_class_warning)) cat(result$single_class_warning, "\n\n")
     cat("Model: bivariate binomial GLMM, as specified in the",
         "Cochrane Handbook for DTA Reviews v2.0, chapter 10, appendix 5.",
         "Fitted with lme4::glmer (Laplace approximation).\n\n")

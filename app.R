@@ -2007,6 +2007,33 @@ attach_forest_columns <- function(meta_object, data, forest_cols) {
   meta_object
 }
 
+# meta honours method.I2 = "tau2" for the overall I-squared but always derives
+# the within-subgroup values (I2.w) from Q. Found in the Cochrane census: with a
+# non-DerSimonian-Laird tau2 the two differ, so a subgroup row disagreed with
+# the definition the user chose and with RevMan, which derives each subgroup's
+# I-squared from that subgroup's own tau2. This recomputes I2.w the way metafor
+# derives the overall value, tau2 / (tau2 + s2), where s2 is the typical
+# within-study variance of the subgroup's studies and tau2 is the subgroup tau2
+# meta already estimated, so the row agrees with the tau2 printed beside it.
+# Under DerSimonian-Laird the two definitions coincide and nothing changes.
+subgroup_i2_from_tau2 <- function(m) {
+  if (is.null(m) || is.null(m$subgroup) || is.null(m$tau2.w) || is.null(m$subgroup.levels)) return(m)
+  if (!identical(as.character(m$method.I2)[1], "tau2")) return(m)
+  usado <- is.finite(m$seTE) & m$seTE > 0
+  if (!is.null(m$exclude)) usado <- usado & !m$exclude
+  i2 <- vapply(seq_along(m$subgroup.levels), function(j) {
+    w <- 1 / m$seTE[usado & m$subgroup == m$subgroup.levels[j]]^2
+    t2 <- m$tau2.w[j]
+    if (length(w) < 2 || !is.finite(t2)) return(NA_real_)
+    s2 <- (length(w) - 1) * sum(w) / (sum(w)^2 - sum(w^2))
+    t2 / (t2 + s2)
+  }, numeric(1))
+  m$I2.w <- stats::setNames(i2, names(m$tau2.w))
+  # The Q-based limits would bracket a different point estimate.
+  m$lower.I2.w <- m$upper.I2.w <- stats::setNames(rep(NA_real_, length(i2)), names(m$tau2.w))
+  m
+}
+
 ## The citation reminder lives in step 3, which is where the user has just
 ## produced what goes into the paper. One function rather than the same text
 ## pasted into thirteen cards: when the paper is published, the wording changes
@@ -4054,7 +4081,7 @@ subgroup_summary_rows <- function(result, column) {
   values <- data[[column]]
   if (all(is.na(values)) || length(unique(values[!is.na(values)])) < 2) return(NULL)
 
-  updated <- tryCatch(update(meta_object, subgroup = values), error = function(e) NULL)
+  updated <- tryCatch(subgroup_i2_from_tau2(update(meta_object, subgroup = values)), error = function(e) NULL)
   if (is.null(updated) || is.null(updated$subgroup.levels)) return(NULL)
 
   use_common <- identical(result$model_choice, "fixed")
@@ -4700,6 +4727,11 @@ diagnostic_bivariate_lines <- function(b, label = NULL, include_ci = TRUE) {
            sprintf("%.2f (95%% CI %.2f to %.2f)", b$dor, b$dor_ci[1], b$dor_ci[2])),
     paste0(prefixo, "Studies: ", b$k)
   )
+  if (!is.null(b$convergence_problem)) {
+    linhas <- c(linhas, paste0(prefixo, "WARNING: the model did not converge (", b$convergence_problem,
+      "). The estimates, and above all their confidence intervals, may be wrong. Check for studies with ",
+      "very large samples or empty cells."))
+  }
   if (isTRUE(b$singular)) {
     linhas <- c(linhas, paste0(prefixo, "Between-study variance estimated at zero: these studies agree to ",
       "within sampling error, so the summary equals pooling every 2x2 table and the prediction ",
@@ -4771,10 +4803,46 @@ dta_long_format <- function(data, study = NULL) {
   long
 }
 
-DTA_GLMER_CONTROL <- function() {
-  lme4::glmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 2e5),
+DTA_GLMER_CONTROL <- function(optimizer = "bobyqa") {
+  lme4::glmerControl(optimizer = optimizer, optCtrl = list(maxfun = 2e5),
                      check.conv.singular = "ignore")
 }
+
+# lme4 records a failed convergence check as a message on the fit, not as an
+# error. Found in the Cochrane census: a fit with max|grad| 0.026 returned a
+# sensitivity interval of 61.2% to 61.4%, and nothing told the user.
+dta_convergence_problem <- function(fit) {
+  msgs <- tryCatch(fit@optinfo$conv$lme4$messages, error = function(e) NULL)
+  msgs <- msgs[!grepl("singular", msgs, ignore.case = TRUE)]
+  if (length(msgs) == 0) NULL else paste(msgs, collapse = " ")
+}
+
+# Fits the model with lme4. When the convergence check fails, it refits with the
+# other optimizers lme4 ships and keeps the first fit that passes. If none
+# passes, the fit with the highest likelihood is returned, still flagged, so the
+# interface can warn instead of showing the numbers as if they were sound.
+dta_glmer <- function(formula, long) {
+  ajusta <- function(opt) tryCatch(suppressWarnings(suppressMessages(lme4::glmer(
+    formula, data = long, family = stats::binomial, nAGQ = 1, control = DTA_GLMER_CONTROL(opt)))),
+    error = function(e) NULL)
+  melhor <- NULL
+  for (opt in c("bobyqa", "Nelder_Mead", "nloptwrap")) {
+    fit <- ajusta(opt)
+    if (is.null(fit)) next
+    if (is.null(dta_convergence_problem(fit))) return(fit)
+    if (is.null(melhor) || as.numeric(stats::logLik(fit)) > as.numeric(stats::logLik(melhor))) melhor <- fit
+  }
+  melhor
+}
+
+# The optimizer that produced the fit, as the methods text should name it. The
+# default is BOBYQA; another one appears only after a failed convergence check.
+dta_optimizer_label <- function(fit) {
+  opt <- tryCatch(fit@optinfo$optimizer, error = function(e) "bobyqa")
+  switch(as.character(opt)[1], bobyqa = "BOBYQA", Nelder_Mead = "Nelder-Mead", nloptwrap = "NLopt BOBYQA (nloptwrap)", as.character(opt)[1])
+}
+
+dta_loglik <- function(fit) as.numeric(stats::logLik(fit))
 
 # Summary point for one test. Returns the estimates on both scales plus the two
 # covariance matrices the ellipses are drawn from: vcov for the confidence
@@ -4784,9 +4852,8 @@ dta_bivariate <- function(data, study = NULL) {
     stop("The lme4 package is required for the bivariate model. Install it with install.packages('lme4').")
   }
   long <- dta_long_format(data, study)
-  fit <- lme4::glmer(
-    cbind(true, n - true) ~ 0 + sens + spec + (0 + sens + spec | dta_study),
-    data = long, family = stats::binomial, nAGQ = 1, control = DTA_GLMER_CONTROL())
+  fit <- dta_glmer(cbind(true, n - true) ~ 0 + sens + spec + (0 + sens + spec | dta_study), long)
+  if (is.null(fit)) stop("The bivariate model could not be fitted to these data.")
   dta_summary_from_fit(fit, c("sens", "spec"), nrow(data))
 }
 
@@ -4797,23 +4864,25 @@ dta_bivariate <- function(data, study = NULL) {
 dta_summary_from_fit <- function(fit, terms, k, psi_name = "dta_study") {
   co <- summary(fit)$coefficients
   if (!all(terms %in% rownames(co))) return(NULL)
-  lsens <- co[terms[1], 1]; se_sens <- co[terms[1], 2]
-  lspec <- co[terms[2], 1]; se_spec <- co[terms[2], 2]
+  est <- co[terms, 1]
   V <- as.matrix(stats::vcov(fit))[terms, terms, drop = FALSE]
   psi <- tryCatch(as.matrix(lme4::VarCorr(fit)[[psi_name]]), error = function(e) NULL)
-  z <- stats::qnorm(0.975)
-  # log(DOR) = logit(sens) + logit(spec), so its variance is the sum of the two
-  # variances plus twice the covariance. No delta-method package needed.
-  log_dor <- lsens + lspec
-  se_log_dor <- sqrt(V[1, 1] + V[2, 2] + 2 * V[1, 2])
   # A singular fit means the between-study variance came out exactly zero: the
   # studies agree to within sampling error. The estimates stay valid, the model just
   # collapses to pooling every 2x2 table. But the prediction region then collapses
   # onto the confidence region, and a reader who is not told reads that overlap as
   # precision instead of as absence of measurable heterogeneity.
   singular <- isTRUE(tryCatch(lme4::isSingular(fit), error = function(e) FALSE))
+  lsens <- unname(est[1]); se_sens <- sqrt(V[1, 1])
+  lspec <- unname(est[2]); se_spec <- sqrt(V[2, 2])
+  z <- stats::qnorm(0.975)
+  # log(DOR) = logit(sens) + logit(spec), so its variance is the sum of the two
+  # variances plus twice the covariance. No delta-method package needed.
+  log_dor <- lsens + lspec
+  se_log_dor <- sqrt(V[1, 1] + V[2, 2] + 2 * V[1, 2])
   list(
     fit = fit, k = k,
+    optimizer = dta_optimizer_label(fit),
     logit_sens = lsens, logit_spec = lspec,
     sensitivity = stats::plogis(lsens),
     sensitivity_ci = stats::plogis(lsens + c(-1, 1) * z * se_sens),
@@ -4821,7 +4890,8 @@ dta_summary_from_fit <- function(fit, terms, k, psi_name = "dta_study") {
     specificity_ci = stats::plogis(lspec + c(-1, 1) * z * se_spec),
     dor = exp(log_dor),
     dor_ci = exp(log_dor + c(-1, 1) * z * se_log_dor),
-    vcov = V, psi = psi, singular = singular)
+    vcov = V, psi = psi, singular = singular,
+    convergence_problem = dta_convergence_problem(fit))
 }
 
 # Points of an ellipse on the ROC axes. The confidence region uses the
@@ -4855,9 +4925,9 @@ dta_ellipse <- function(stats_obj, kind = c("confidence", "prediction"), level =
 # each level. The levels share the between-study structure, so separate fits
 # give different numbers from the ones the tests below are about.
 dta_bivariate_groups <- function(data, grupo, study = NULL) {
-  if (!requireNamespace("lme4", quietly = TRUE) || !requireNamespace("lmtest", quietly = TRUE)) {
+  if (!requireNamespace("lme4", quietly = TRUE)) {
     return(list(available = FALSE,
-                error = "The lme4 and lmtest packages are required for group comparisons."))
+                error = "The lme4 package is required for group comparisons."))
   }
   niveis <- levels(factor(grupo[!is.na(grupo)]))
   if (length(niveis) < 2) return(list(available = FALSE, error = "At least two levels are required."))
@@ -4875,16 +4945,15 @@ dta_bivariate_groups <- function(data, grupo, study = NULL) {
   }
   se_terms <- paste0("se", rotulo(seq_along(niveis)))
   sp_terms <- paste0("sp", rotulo(seq_along(niveis)))
-  ctl <- DTA_GLMER_CONTROL()
   aleatorio <- "(0 + sens + spec | dta_study)"
-  ajusta <- function(fixos) tryCatch(lme4::glmer(
+  ajusta <- function(fixos) tryCatch(dta_glmer(
     stats::as.formula(paste("cbind(true, n - true) ~ 0 +", fixos, "+", aleatorio)),
-    data = long, family = stats::binomial, control = ctl), error = function(e) NULL)
+    long), error = function(e) NULL)
 
   modelo_a <- ajusta("sens + spec")
   modelo_b <- ajusta(paste(c(se_terms, sp_terms), collapse = " + "))
   if (is.null(modelo_a) || is.null(modelo_b)) {
-    return(list(available = FALSE, error = "The group model did not converge."))
+    return(list(available = FALSE, error = "The group model could not be fitted."))
   }
   modelo_c <- ajusta(paste(c("sens", sp_terms), collapse = " + "))
   modelo_d <- ajusta(paste(c(se_terms, "spec"), collapse = " + "))
@@ -4893,14 +4962,21 @@ dta_bivariate_groups <- function(data, grupo, study = NULL) {
     dta_summary_from_fit(modelo_b, c(se_terms[i], sp_terms[i]), sum(d$dta_group == niveis[i])))
   names(por_nivel) <- niveis
 
-  p_de <- function(m) if (is.null(m)) NA_real_ else
-    tryCatch(lmtest::lrtest(modelo_b, m)[["Pr(>Chisq)"]][2], error = function(e) NA_real_)
+  # Likelihood-ratio test of a reduced model against the full group model. The
+  # degrees of freedom are the number of fixed effects the reduced model drops.
+  npar <- function(m) length(lme4::fixef(m))
+  p_lr <- function(cheio, reduzido) {
+    if (is.null(cheio) || is.null(reduzido)) return(NA_real_)
+    gl <- npar(cheio) - npar(reduzido)
+    est <- 2 * (dta_loglik(cheio) - dta_loglik(reduzido))
+    if (gl < 1 || !is.finite(est)) return(NA_real_)
+    stats::pchisq(max(est, 0), df = gl, lower.tail = FALSE)
+  }
   list(
     available = TRUE, error = NULL, levels = niveis, by_level = por_nivel,
     studies = length(unique(long$dta_study)),
-    p_overall = tryCatch(lmtest::lrtest(modelo_a, modelo_b)[["Pr(>Chisq)"]][2],
-                         error = function(e) NA_real_),
-    p_sensitivity = p_de(modelo_c), p_specificity = p_de(modelo_d))
+    p_overall = p_lr(modelo_b, modelo_a),
+    p_sensitivity = p_lr(modelo_b, modelo_c), p_specificity = p_lr(modelo_b, modelo_d))
 }
 
 # Fits one diagnostic test. A subgroup column with fewer than two usable levels
@@ -7216,6 +7292,14 @@ methods_network_paragraphs <- function(result, module, doc) {
   list(paste(software, data_text, model, consistency, ranking))
 }
 
+# Optimizer named in the methods text. In a comparison each level comes from the
+# same joint model, so the first level stands for all of them.
+dta_methods_optimizer <- function(result, single) {
+  b <- if (single) result$bivariate else result$groups$by_level[[1]]
+  o <- b$optimizer
+  if (is.null(o) || is.na(o)) "BOBYQA" else o
+}
+
 methods_diagnostic_paragraphs <- function(result, module, doc) {
   software <- paste0("All analyses were performed in MetaVidence version ", METAVIDENCE_CITATION$software$version,
                      methods_metavidence_cite(), ", which runs R version ", getRversion(),
@@ -7223,7 +7307,8 @@ methods_diagnostic_paragraphs <- function(result, module, doc) {
                      " and the meta package version ", methods_pkg_version("meta"), methods_cite(doc, "balduzzi2019"), ".")
   model_core <- paste0("a bivariate binomial generalized linear mixed model", methods_cite(doc, "chu2006"),
                        ", the generalized linear mixed model form of the bivariate model", methods_cite(doc, "reitsma2005"))
-  fit_text <- "The model had logit-transformed sensitivity and specificity as fixed effects and correlated random effects for study, and was fitted by maximum likelihood (Laplace approximation) with the BOBYQA optimizer."
+  fit_text <- paste0("The model had logit-transformed sensitivity and specificity as fixed effects and correlated random effects for study, and was fitted by maximum likelihood ",
+                     "(Laplace approximation) with the ", dta_methods_optimizer(result, identical(module, "diagnostic_single")), " optimizer.")
 
   if (identical(module, "diagnostic_single")) {
     k <- nrow(result$data)
@@ -7238,8 +7323,7 @@ methods_diagnostic_paragraphs <- function(result, module, doc) {
 
   pooled <- paste0("For each study and test, the numbers of true positives, false positives, false negatives and true negatives were extracted. The two tests (", result$test_a, " and ", result$test_b, ") were compared in a single ",
                    sub("^a ", "", model_core), ", with test type as a covariate, so that results from the same study shared their random effects. ", fit_text)
-  tests <- paste0("Summary sensitivity and specificity with 95% confidence intervals were derived for each test from this joint model, and differences between the tests were assessed with likelihood-ratio tests comparing models with and without test-specific parameters, for sensitivity and specificity jointly and for each separately (lmtest package version ",
-                  methods_pkg_version("lmtest"), ").")
+  tests <- paste0("Summary sensitivity and specificity with 95% confidence intervals were derived for each test from this joint model, and differences between the tests were assessed with likelihood-ratio tests comparing models with and without test-specific parameters, for sensitivity and specificity jointly and for each separately.")
   display <- "Study-level sensitivity and specificity were displayed in forest plots with Clopper-Pearson 95% confidence intervals; they were not pooled separately."
   list(paste(software, pooled, tests, display))
 }
@@ -7327,10 +7411,15 @@ methods_record_pairs <- function(result, module) {
     if (!single) add("Tests compared", paste(result$test_a, "and", result$test_b))
     add("Model", if (single) "Bivariate binomial GLMM (random effects for study)"
                  else "Bivariate binomial GLMM with test as covariate (random effects for study)")
-    add("Estimation", "Maximum likelihood, Laplace approximation (lme4::glmer, BOBYQA)")
+    opt <- dta_methods_optimizer(result, single)
+    add("Estimation", paste0("Maximum likelihood, Laplace approximation (lme4::glmer, ", opt, ")"))
     add("Summary measures", if (single) "Sensitivity, specificity and DOR with 95% CI; 95% confidence and prediction regions"
                             else "Sensitivity and specificity per test with 95% CI")
-    if (!single) add("Comparison of tests", "Likelihood-ratio tests (lmtest::lrtest)")
+    if (!single) add("Comparison of tests", "Likelihood-ratio tests")
+    conv <- if (single) result$bivariate$convergence_problem
+            else unlist(lapply(result$groups$by_level, function(b) b$convergence_problem))
+    add("Convergence", if (length(conv) == 0) "Yes"
+                       else "No, the model did not converge with any optimizer; the estimates may be wrong")
     add("Study-level CI", "Clopper-Pearson")
     if (single) {
       add("Threshold effect", "Spearman correlation, logit sensitivity vs logit false-positive rate")
@@ -7355,7 +7444,7 @@ methods_record_pairs <- function(result, module) {
   pkgs <- switch(module,
     network_binary = , network_cont = , network_precalc_ci = c("meta", "netmeta"),
     diagnostic_single = c("meta", "lme4"),
-    diagnostic_comparative = c("meta", "lme4", "lmtest"),
+    diagnostic_comparative = c("meta", "lme4"),
     c("meta", "metafor"))
   add("MetaVidence version", METAVIDENCE_CITATION$software$version)
   add("R version", as.character(getRversion()))
@@ -7947,7 +8036,7 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, prediction = prediction_flag,
         subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8027,7 +8116,7 @@ server <- function(input, output, session) {
         method.tau = params$method_tau, method.random.ci = params$method_random_ci %||% "classic", prediction = prediction_flag, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
         subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8088,7 +8177,7 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, prediction = prediction_flag,
         method.predict = params$method_predict, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8162,7 +8251,7 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, sm = params$sm,
         studlab = data_for_reg[["study"]], subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8235,7 +8324,7 @@ server <- function(input, output, session) {
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8310,7 +8399,7 @@ server <- function(input, output, session) {
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
@@ -8377,7 +8466,7 @@ server <- function(input, output, session) {
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
@@ -9135,8 +9224,9 @@ server <- function(input, output, session) {
     }
     cat(paste(diagnostic_bivariate_lines(result$bivariate), collapse = "\n"), "\n\n")
     if (!is.null(result$few_studies_warning)) cat(result$few_studies_warning, "\n\n")
-    cat("Model: bivariate binomial GLMM (lme4::glmer), as specified in the",
-        "Cochrane Handbook for DTA Reviews v2.0, chapter 10, appendix 5.\n\n")
+    cat("Model: bivariate binomial GLMM, as specified in the",
+        "Cochrane Handbook for DTA Reviews v2.0, chapter 10, appendix 5.",
+        "Fitted with lme4::glmer (Laplace approximation).\n\n")
     print(summary(result$bivariate$fit))
   })
 

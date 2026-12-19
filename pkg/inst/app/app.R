@@ -1610,11 +1610,34 @@ validate_diagnostic_single_data <- function(data) {
   problems <- c(problems, row_problem(data$FP < 0, "Column FP must be 0 or greater."))
   problems <- c(problems, row_problem(data$FN < 0, "Column FN must be 0 or greater."))
   problems <- c(problems, row_problem(data$TN < 0, "Column TN must be 0 or greater."))
-  problems <- c(problems, row_problem((data$TP + data$FN) <= 0, "Each study must have TP + FN greater than 0."))
-  problems <- c(problems, row_problem((data$TN + data$FP) <= 0, "Each study must have TN + FP greater than 0."))
+  # A study with no diseased participants still informs specificity, and one with
+  # no non-diseased still informs sensitivity. The binomial GLMM takes such a row
+  # with n = 0 in the empty arm, which adds nothing to the likelihood, and Meta-DiSc
+  # 2.0 keeps them the same way. Refusing them changed the published result of a
+  # review in the DTA test (design/dta_metadisc/bivariado), so they are accepted
+  # and named in a warning instead. A row with no participants at all is an error.
+  problems <- c(problems, row_problem((data$TP + data$FN + data$TN + data$FP) <= 0,
+                                      "Each study must have at least one participant (TP + FP + FN + TN greater than 0)."))
+  if (length(problems) == 0) {
+    if (sum(data$TP + data$FN > 0) < 2) problems <- c(problems, "At least two studies must include diseased participants (TP + FN greater than 0).")
+    if (sum(data$TN + data$FP > 0) < 2) problems <- c(problems, "At least two studies must include non-diseased participants (TN + FP greater than 0).")
+  }
   friendly_validation_error(problems)
 
   data
+}
+
+# Names the studies that inform only one of the two accuracy measures.
+diagnostic_single_class_warning <- function(data) {
+  so_sens <- data$study[(data$TN + data$FP) <= 0]
+  so_spec <- data$study[(data$TP + data$FN) <= 0]
+  partes <- c(
+    if (length(so_sens) > 0) paste0(length(so_sens), if (length(so_sens) == 1) " study has" else " studies have",
+                                    " no non-diseased participants and inform sensitivity only: ", paste(so_sens, collapse = ", "), "."),
+    if (length(so_spec) > 0) paste0(length(so_spec), if (length(so_spec) == 1) " study has" else " studies have",
+                                    " no diseased participants and inform specificity only: ", paste(so_spec, collapse = ", "), "."))
+  if (length(partes) == 0) return(NULL)
+  paste(c(partes, "They stay in the bivariate model with an empty arm and are left out of the forest plot of the missing measure."), collapse = " ")
 }
 
 # Two or more diagnostic tests compared: the same 2x2 cells plus a test column,
@@ -2007,6 +2030,33 @@ attach_forest_columns <- function(meta_object, data, forest_cols) {
   meta_object
 }
 
+# meta honours method.I2 = "tau2" for the overall I-squared but always derives
+# the within-subgroup values (I2.w) from Q. Found in the Cochrane census: with a
+# non-DerSimonian-Laird tau2 the two differ, so a subgroup row disagreed with
+# the definition the user chose and with RevMan, which derives each subgroup's
+# I-squared from that subgroup's own tau2. This recomputes I2.w the way metafor
+# derives the overall value, tau2 / (tau2 + s2), where s2 is the typical
+# within-study variance of the subgroup's studies and tau2 is the subgroup tau2
+# meta already estimated, so the row agrees with the tau2 printed beside it.
+# Under DerSimonian-Laird the two definitions coincide and nothing changes.
+subgroup_i2_from_tau2 <- function(m) {
+  if (is.null(m) || is.null(m$subgroup) || is.null(m$tau2.w) || is.null(m$subgroup.levels)) return(m)
+  if (!identical(as.character(m$method.I2)[1], "tau2")) return(m)
+  usado <- is.finite(m$seTE) & m$seTE > 0
+  if (!is.null(m$exclude)) usado <- usado & !m$exclude
+  i2 <- vapply(seq_along(m$subgroup.levels), function(j) {
+    w <- 1 / m$seTE[usado & m$subgroup == m$subgroup.levels[j]]^2
+    t2 <- m$tau2.w[j]
+    if (length(w) < 2 || !is.finite(t2)) return(NA_real_)
+    s2 <- (length(w) - 1) * sum(w) / (sum(w)^2 - sum(w^2))
+    t2 / (t2 + s2)
+  }, numeric(1))
+  m$I2.w <- stats::setNames(i2, names(m$tau2.w))
+  # The Q-based limits would bracket a different point estimate.
+  m$lower.I2.w <- m$upper.I2.w <- stats::setNames(rep(NA_real_, length(i2)), names(m$tau2.w))
+  m
+}
+
 ## The citation reminder lives in step 3, which is where the user has just
 ## produced what goes into the paper. One function rather than the same text
 ## pasted into thirteen cards: when the paper is published, the wording changes
@@ -2050,6 +2100,13 @@ forest_weight_column <- function(meta_object, model_choice = "random") {
     length(v) > 0 && !all(is.na(v))
   }
   pedidas[vapply(pedidas, tem_peso, logical(1))]
+}
+
+# Column titles for those weights: one column is just "Weight"; with both models
+# each column says which model its weights belong to.
+forest_weight_labels <- function(weight_col) {
+  if (length(weight_col) == 2) return(c("Weight (common)", "Weight (random)"))
+  rep("Weight", length(weight_col))
 }
 
 # One outcome or many. Every function that has to behave differently in batch
@@ -2229,8 +2286,14 @@ data_check_summary <- function(data, required_cols, optional_analyses = TRUE, me
   if (all(c("event", "n") %in% names(data)) && any(data$event > data$n, na.rm = TRUE)) problems <- c(problems, "event is greater than n")
   if (all(c("event.e", "n.e") %in% names(data)) && any(data$event.e > data$n.e, na.rm = TRUE)) problems <- c(problems, "event.e is greater than n.e")
   if (all(c("event.c", "n.c") %in% names(data)) && any(data$event.c > data$n.c, na.rm = TRUE)) problems <- c(problems, "event.c is greater than n.c")
-  if (all(c("TP", "FN") %in% names(data)) && any((data$TP + data$FN) <= 0, na.rm = TRUE)) problems <- c(problems, "TP + FN must be greater than 0")
-  if (all(c("TN", "FP") %in% names(data)) && any((data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "TN + FP must be greater than 0")
+  # The comparative module still needs both arms in every row; the single-test
+  # module accepts a study with one empty arm (see validate_diagnostic_single_data).
+  if (all(c("TP", "FN", "TN", "FP") %in% names(data)) && !"test" %in% names(data)) {
+    if (any((data$TP + data$FN + data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "a study has no participants (TP + FP + FN + TN is 0)")
+  } else {
+    if (all(c("TP", "FN") %in% names(data)) && any((data$TP + data$FN) <= 0, na.rm = TRUE)) problems <- c(problems, "TP + FN must be greater than 0")
+    if (all(c("TN", "FP") %in% names(data)) && any((data$TN + data$FP) <= 0, na.rm = TRUE)) problems <- c(problems, "TN + FP must be greater than 0")
+  }
   for (col in intersect(c("n", "n.e", "n.c"), names(data))) {
     if (any(data[[col]] <= 0, na.rm = TRUE)) problems <- c(problems, paste(col, "must be greater than 0"))
   }
@@ -3972,6 +4035,78 @@ resolve_rma_method <- function(model_choice, tau_method) {
   if (model_choice == "fixed") "FE" else tau_method
 }
 
+# One meta-regression fit per moderator, shared by the table, the bubble plot and
+# the methods text, so the three always describe the same model. meta::metareg
+# fits it on the same meta object as the forest plot: it uses the same study
+# effects (Peto, Freeman-Tukey, GLMM, the same continuity correction) and leaves
+# out the same studies. It also follows the model settings: a common-effect
+# analysis gives a fixed-effects meta-regression, and the Hartung-Knapp choice
+# gives the Knapp-Hartung t test. The moderator is copied into a column with a
+# fixed name, so the user's column name never enters the model formula.
+fit_metareg <- function(meta_object, covariate, model_choice) {
+  meta_object$data$easy_meta_metareg_covariate <- covariate
+  fixed <- identical(model_choice, "fixed")
+  meta::metareg(
+    meta_object, ~ easy_meta_metareg_covariate,
+    method.tau = if (fixed) "FE" else meta_object$method.tau,
+    hakn = !fixed && identical(meta_object$method.random.ci, "HK")
+  )
+}
+
+# The moderator's row in a fit, or NA when metafor dropped it because it took the
+# same value in every study that entered the model. Only the intercept is left
+# then, and it must not be reported as if it were the slope.
+metareg_covariate_row <- function(fit) {
+  match("easy_meta_metareg_covariate", rownames(fit$beta))
+}
+
+metareg_no_variation_message <- function(result) {
+  paste0("The moderator ", result$metareg_col, " takes the same value in every study included, so the meta-regression cannot be fitted.")
+}
+
+# The single-moderator table of every module. metafor already reports R2 as a
+# percentage (0 to 100), so it is printed as it comes.
+metareg_coefficient_table <- function(result) {
+  if (is.null(result) || is.null(result$metareg)) {
+    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
+  }
+  fit <- result$metareg
+  row <- metareg_covariate_row(fit)
+  if (is.na(row)) return(data.frame(Message = metareg_no_variation_message(result)))
+  r2_value <- suppressWarnings(as.numeric(fit$R2)[1])
+  data.frame(
+    Covariate = result$metareg_col,
+    `Coefficient (β)` = sprintf("%.4f", as.numeric(fit$beta)[row]),
+    `95% CI` = sprintf("%.4f to %.4f", as.numeric(fit$ci.lb)[row], as.numeric(fit$ci.ub)[row]),
+    `P-value` = format.pval(as.numeric(fit$pval)[row], digits = 3, eps = 0.001),
+    R2 = if (is.na(r2_value)) "NA" else sprintf("%.2f%%", r2_value),
+    check.names = FALSE
+  )
+}
+
+# The bubble plot of the stored fit. The y range is taken from the finite study
+# effects: a study left out of the model (no events in either arm, for example)
+# has no effect, and meta::bubble would otherwise stop on it.
+draw_metareg_bubble <- function(result, ylab, col_square) {
+  fit <- result$metareg
+  if (is.na(metareg_covariate_row(fit))) {
+    graphics::plot.new()
+    graphics::text(0.5, 0.5, paste(strwrap(metareg_no_variation_message(result), 60), collapse = "\n"), cex = 0.95)
+    return(invisible(NULL))
+  }
+  effects <- as.numeric(result$meta$TE)
+  effects <- effects[is.finite(effects)]
+  meta::bubble(
+    fit,
+    xlab = result$metareg_col,
+    ylab = ylab,
+    studlab = TRUE,
+    bg = col_square,
+    backtransf = FALSE,
+    ylim = range(effects)
+  )
+}
+
 # Whether the summary measure lives on a ratio scale. It decides two separate
 # things: whether the input has to be positive, and whether the pooled estimate
 # is exponentiated before it is shown.
@@ -4054,7 +4189,7 @@ subgroup_summary_rows <- function(result, column) {
   values <- data[[column]]
   if (all(is.na(values)) || length(unique(values[!is.na(values)])) < 2) return(NULL)
 
-  updated <- tryCatch(update(meta_object, subgroup = values), error = function(e) NULL)
+  updated <- tryCatch(subgroup_i2_from_tau2(update(meta_object, subgroup = values)), error = function(e) NULL)
   if (is.null(updated) || is.null(updated$subgroup.levels)) return(NULL)
 
   use_common <- identical(result$model_choice, "fixed")
@@ -4071,10 +4206,14 @@ subgroup_summary_rows <- function(result, column) {
     rep(NA_real_, length(updated$subgroup.levels))
   }
 
+  # The Freeman-Tukey back-transformation needs a sample size. meta uses the
+  # harmonic mean of the study sizes within each subgroup, so the table does too
+  # and matches the subgroup forest plot (the sum, n.w, gave other values).
   sm <- result_summary_measure(result)
-  effect <- backtransform_effect(effect, sm, n = updated$n.w)
-  lower <- backtransform_effect(lower, sm, n = updated$n.w)
-  upper <- backtransform_effect(upper, sm, n = updated$n.w)
+  n_back <- updated$n.harmonic.mean.w %||% updated$n.w
+  effect <- backtransform_effect(effect, sm, n = n_back)
+  lower <- backtransform_effect(lower, sm, n = n_back)
+  upper <- backtransform_effect(upper, sm, n = n_back)
 
   # Proportions and other values below 1 lose too much information at 2 decimals
   effect_digits <- if (all(abs(effect) < 1, na.rm = TRUE)) 3 else 2
@@ -4106,11 +4245,8 @@ subgroup_summary_rows <- function(result, column) {
   )
 }
 
-# Meta-regression rows for one covariate. Effect sizes come straight from the
-# meta object (TE and seTE are numerically identical to metafor::escalc), so the
-# model agrees with the forest plot. Categorical covariates are supported: rma
-# dummy-codes them and every level is reported against the reference, instead of
-# only the first one.
+# Meta-regression rows for one covariate, from the same fit_metareg() as the
+# single-moderator table and the bubble plot, so the three always agree.
 metareg_summary_rows <- function(result, column) {
   meta_object <- result$meta
   data <- result$data
@@ -4125,19 +4261,13 @@ metareg_summary_rows <- function(result, column) {
   usable <- !is.na(covariate)
   if (sum(usable) < 3 || length(unique(covariate[usable])) < 2) return(NULL)
 
-  model_data <- data.frame(
-    yi = as.numeric(meta_object$TE),
-    vi = as.numeric(meta_object$seTE)^2,
-    cov = covariate
-  )
-  rma_method <- resolve_rma_method(result$model_choice, meta_object$method.tau %||% "REML")
   fit <- tryCatch(
-    metafor::rma(yi = yi, vi = vi, mods = ~ cov, data = model_data, method = rma_method),
+    fit_metareg(meta_object, covariate, result$model_choice %||% "random"),
     error = function(e) NULL
   )
-  if (is.null(fit) || nrow(fit$beta) < 2) return(NULL)
+  if (is.null(fit) || is.na(metareg_covariate_row(fit))) return(NULL)
 
-  keep <- seq(2, nrow(fit$beta))
+  keep <- metareg_covariate_row(fit)
   beta <- as.numeric(fit$beta)[keep]
   beta_lower <- as.numeric(fit$ci.lb)[keep]
   beta_upper <- as.numeric(fit$ci.ub)[keep]
@@ -4321,8 +4451,8 @@ precalc_left_columns <- function(result) {
   }
 
   extra_cols <- forest_extra_columns(result)
-  weight_col <- if (result$model_choice == "fixed") "w.common" else "w.random"
-  weight_lab <- if (result$model_choice == "fixed") "Weight" else NA
+  weight_col <- forest_weight_column(result$meta, result$model_choice)
+  weight_lab <- if (identical(weight_col, "w.common")) "Weight" else rep(NA, length(weight_col))
 
   list(
     cols = c(base_cols, extra_cols, weight_col, "effect", "ci"),
@@ -4374,8 +4504,10 @@ plot_precalc_te_ci_loo <- function(result, col_square = "lightblue") {
     meta_loo,
     col.bg = col_square,
     col.diamond = "black",
-    xlab = paste(result$label_left, "   ", result$label_right),
-    ff.xlab = "bold",
+    # The direction labels sit under each side of the null line, as in the
+    # main forest plot, instead of one centred axis title.
+    label.left = result$label_left,
+    label.right = result$label_right,
     rightcols = c("effect", "ci", "I2", "pval"),
     colgap.right = "4mm",
     just = "center"
@@ -4423,19 +4555,7 @@ plot_precalc_te_ci_subgroup <- function(result, col_square, col_square_lines, so
 plot_precalc_te_ci_metareg <- function(result, col_square = "red") {
   table_df <- extract_precalc_te_ci_metareg_table(result)
   plot_metareg_with_header(table_df, function() {
-    y_axis_label <- if (isTRUE(result$ratio_scale)) paste("Log", result$sm) else result$sm
-    bubble_object <- meta::metareg(
-      result$meta,
-      stats::as.formula(paste0("~ `", result$metareg_col, "`"))
-    )
-    meta::bubble(
-      bubble_object,
-      xlab = result$metareg_col,
-      ylab = y_axis_label,
-      studlab = TRUE,
-      bg = col_square,
-      backtransf = FALSE
-    )
+    draw_metareg_bubble(result, if (isTRUE(result$ratio_scale)) paste("Log", result$sm) else result$sm, col_square)
   })
 }
 
@@ -4451,33 +4571,7 @@ plot_precalc_te_ci_metareg <- function(result, col_square = "red") {
 
 # Meta-regression table for pre-calculated effect sizes.
 extract_precalc_te_ci_metareg_table <- function(result) {
-  if (is.null(result) || is.null(result$metareg)) {
-    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
-  }
-  s <- summary(result$metareg)
-  beta_values <- as.numeric(s$beta)
-  rownames_beta <- rownames(s$beta)
-  row_index <- if ("easy_meta_metareg_covariate" %in% rownames_beta) which(rownames_beta == "easy_meta_metareg_covariate")[1] else min(2, length(beta_values))
-  estimate <- beta_values[row_index]
-  lower_ci <- as.numeric(s$ci.lb)[row_index]
-  upper_ci <- as.numeric(s$ci.ub)[row_index]
-  p_value <- as.numeric(s$pval)[row_index]
-  r2_value <- suppressWarnings(as.numeric(s$R2)[1])
-  if (is.na(r2_value) && !is.null(result$metareg_null$tau2) && !is.null(result$metareg$tau2)) {
-    tau2_null <- as.numeric(result$metareg_null$tau2)[1]
-    tau2_model <- as.numeric(result$metareg$tau2)[1]
-    if (!is.na(tau2_null) && !is.na(tau2_model) && tau2_null > 0) {
-      r2_value <- max(0, (tau2_null - tau2_model) / tau2_null) * 100
-    }
-  }
-  data.frame(
-    Covariate = result$metareg_col,
-    `Coefficient (β)` = sprintf("%.4f", estimate),
-    `95% CI` = sprintf("%.4f to %.4f", lower_ci, upper_ci),
-    `P-value` = format.pval(p_value, digits = 3, eps = 0.001),
-    R2 = if (is.na(r2_value)) "NA" else if (r2_value <= 1) sprintf("%.1f%%", 100 * r2_value) else sprintf("%.2f%%", r2_value),
-    check.names = FALSE
-  )
+  metareg_coefficient_table(result)
 }
 
 ## -------------------------------------------------------------------------
@@ -4566,15 +4660,7 @@ plot_single_prop_subgroup <- function(result, col_square, col_square_lines, sort
 plot_single_prop_metareg <- function(result, col_square = "red") {
   table_df <- extract_single_prop_metareg_table(result)
   plot_metareg_with_header(table_df, function() {
-    bubble_object <- meta::metareg(result$meta, stats::as.formula(paste0("~ `", result$metareg_col, "`")))
-    meta::bubble(
-      bubble_object,
-      xlab = result$metareg_col,
-      ylab = "Logit proportion",
-      studlab = TRUE,
-      bg = col_square,
-      backtransf = FALSE
-    )
+    draw_metareg_bubble(result, switch(methods_first(result$meta$sm), PLOGIT = "Logit proportion", PLN = "Log proportion", PFT = "Freeman-Tukey double arcsine proportion", PAS = "Arcsine proportion", PRAW = "Proportion", methods_first(result$meta$sm)), col_square)
   })
 }
 
@@ -4582,11 +4668,12 @@ plot_single_prop_metareg <- function(result, col_square = "red") {
 # is already on the scale the user reads.
 plot_single_mean_forest <- function(result, col_square, col_square_lines, sort_studies = FALSE) {
   extra_cols <- forest_extra_columns(result)
+  weight_col <- forest_weight_column(result$meta, result$model_choice)
   meta::forest(
     result$meta,
     layout = "Revman5",
-    leftcols = c("studlab", extra_cols, "mean", "sd", "n", "w.random", "effect", "ci"),
-    leftlabs = c("Studies", extra_cols, NA, NA, NA, NA, "Mean", NA),
+    leftcols = c("studlab", extra_cols, "mean", "sd", "n", weight_col, "effect", "ci"),
+    leftlabs = c("Studies", extra_cols, NA, NA, NA, rep(NA, length(weight_col)), "Mean", NA),
     colgap = "2mm",
     digits = 2,
     digits.sd = 2,
@@ -4627,11 +4714,12 @@ plot_single_mean_funnel <- function(result, col_square = "red") {
 # Subgroup forest for single-arm means.
 plot_single_mean_subgroup <- function(result, col_square, col_square_lines, sort_studies = FALSE) {
   extra_cols <- forest_extra_columns(result)
+  weight_col <- forest_weight_column(result$subgroup, result$model_choice)
   meta::forest(
     result$subgroup,
     layout = "Revman5",
-    leftcols = c("studlab", extra_cols, "mean", "sd", "n", "w.random", "effect", "ci"),
-    leftlabs = c("Studies", extra_cols, NA, NA, NA, NA, "Mean", NA),
+    leftcols = c("studlab", extra_cols, "mean", "sd", "n", weight_col, "effect", "ci"),
+    leftlabs = c("Studies", extra_cols, NA, NA, NA, rep(NA, length(weight_col)), "Mean", NA),
     colgap = "2mm",
     digits = 2,
     digits.sd = 2,
@@ -4651,16 +4739,7 @@ plot_single_mean_subgroup <- function(result, col_square, col_square_lines, sort
 plot_single_mean_metareg <- function(result, col_square = "red") {
   table_df <- extract_single_mean_metareg_table(result)
   plot_metareg_with_header(table_df, function() {
-    y_axis_label <- if (identical(result$sm, "MLN")) "Log mean" else "Mean"
-    bubble_object <- meta::metareg(result$meta, stats::as.formula(paste0("~ `", result$metareg_col, "`")))
-    meta::bubble(
-      bubble_object,
-      xlab = result$metareg_col,
-      ylab = y_axis_label,
-      studlab = TRUE,
-      bg = col_square,
-      backtransf = FALSE
-    )
+    draw_metareg_bubble(result, if (identical(result$sm, "MLN")) "Log mean" else "Mean", col_square)
   })
 }
 
@@ -4700,10 +4779,13 @@ diagnostic_bivariate_lines <- function(b, label = NULL, include_ci = TRUE) {
            sprintf("%.2f (95%% CI %.2f to %.2f)", b$dor, b$dor_ci[1], b$dor_ci[2])),
     paste0(prefixo, "Studies: ", b$k)
   )
+  if (!is.null(b$convergence_problem)) {
+    linhas <- c(linhas, paste0(prefixo, "WARNING: the model did not converge (", b$convergence_problem,
+      "). The estimates, and above all their confidence intervals, may be wrong. Check for studies with ",
+      "very large samples or empty cells."))
+  }
   if (isTRUE(b$singular)) {
-    linhas <- c(linhas, paste0(prefixo, "Between-study variance estimated at zero: these studies agree to ",
-      "within sampling error, so the summary equals pooling every 2x2 table and the prediction ",
-      "region coincides with the confidence region."))
+    linhas <- c(linhas, paste0(prefixo, dta_singular_text(b$singular_kind)))
   }
   linhas
 }
@@ -4771,10 +4853,89 @@ dta_long_format <- function(data, study = NULL) {
   long
 }
 
-DTA_GLMER_CONTROL <- function() {
-  lme4::glmerControl(optimizer = "bobyqa", optCtrl = list(maxfun = 2e5),
+DTA_GLMER_CONTROL <- function(optimizer = "bobyqa") {
+  lme4::glmerControl(optimizer = optimizer, optCtrl = list(maxfun = 2e5),
                      check.conv.singular = "ignore")
 }
+
+# lme4 records a failed convergence check as a message on the fit, not as an
+# error. Found in the Cochrane census: a fit with max|grad| 0.026 returned a
+# sensitivity interval of 61.2% to 61.4%, and nothing told the user.
+dta_convergence_problem <- function(fit) {
+  msgs <- tryCatch(fit@optinfo$conv$lme4$messages, error = function(e) NULL)
+  msgs <- msgs[!grepl("singular", msgs, ignore.case = TRUE)]
+  if (length(msgs) == 0) NULL else paste(msgs, collapse = " ")
+}
+
+# Fits the model with lme4. When the convergence check fails, it refits with the
+# other optimizers lme4 ships and keeps the first fit that passes. If none
+# passes, the fit with the highest likelihood is returned, still flagged, so the
+# interface can warn instead of showing the numbers as if they were sound.
+dta_glmer <- function(formula, long) {
+  ajusta <- function(opt) tryCatch(suppressWarnings(suppressMessages(lme4::glmer(
+    formula, data = long, family = stats::binomial, nAGQ = 1, control = DTA_GLMER_CONTROL(opt)))),
+    error = function(e) NULL)
+  melhor <- NULL
+  for (opt in c("bobyqa", "Nelder_Mead", "nloptwrap")) {
+    fit <- ajusta(opt)
+    if (is.null(fit)) next
+    if (is.null(dta_convergence_problem(fit))) return(dta_hessian_on_boundary(fit, formula, long))
+    if (is.null(melhor) || as.numeric(stats::logLik(fit)) > as.numeric(stats::logLik(melhor))) melhor <- fit
+  }
+  dta_hessian_on_boundary(melhor, formula, long)
+}
+
+# lme4 computes the finite-difference Hessian only when the fit lies inside the
+# parameter space. On the boundary (a variance at zero or a correlation at +-1,
+# common in DTA with few studies or zero cells) it skips it, and vcov() falls
+# back to an approximation that treats the variances as known, so the confidence
+# intervals come out too narrow. Found when reproducing published Meta-DiSc 2.0
+# analyses: same estimate and same likelihood, but a sensitivity CI of 0.80-0.92
+# instead of 0.74-0.94, only because the optimizer stopped at exactly 0 rather
+# than at 2e-4. Here the Hessian is computed the way lme4 computes it inside the
+# space (central differences of the Laplace deviance, step 1e-4), so a fit on
+# the boundary is treated like any other. Interior fits are returned untouched.
+dta_hessian_on_boundary <- function(fit, formula, long) {
+  if (is.null(fit) || !is.null(fit@optinfo$derivs$Hessian)) return(fit)
+  dev <- tryCatch(lme4::glmer(formula, data = long, family = stats::binomial, nAGQ = 1,
+                              devFunOnly = TRUE), error = function(e) NULL)
+  if (is.null(dev)) return(fit)
+  x <- c(lme4::getME(fit, "theta"), lme4::fixef(fit))
+  derivs <- tryCatch(dta_central_derivs(dev, x), error = function(e) NULL)
+  if (is.null(derivs) || any(!is.finite(derivs$Hessian))) return(fit)
+  novo <- fit
+  novo@optinfo$derivs <- derivs
+  V <- tryCatch(as.matrix(suppressWarnings(stats::vcov(novo))), error = function(e) NULL)
+  if (is.null(V) || any(!is.finite(diag(V))) || any(diag(V) <= 0)) return(fit)
+  novo
+}
+
+# Gradient and Hessian by central differences, the same formulas as lme4's
+# internal deriv12 without bounds.
+dta_central_derivs <- function(fun, x, delta = 1e-4) {
+  nx <- length(x); fx <- fun(x)
+  H <- matrix(NA_real_, nx, nx); g <- numeric(nx)
+  passo <- function(i, s) { e <- numeric(nx); e[i] <- s * delta; e }
+  for (j in seq_len(nx)) {
+    fadd <- fun(x + passo(j, 1)); fsub <- fun(x + passo(j, -1))
+    H[j, j] <- (fadd - 2 * fx + fsub) / delta^2
+    g[j] <- (fadd - fsub) / (2 * delta)
+    for (i in seq_len(j - 1L)) {
+      H[i, j] <- H[j, i] <- (fun(x + passo(i, 1) + passo(j, 1)) - fun(x + passo(i, -1) + passo(j, 1)) -
+                             fun(x + passo(i, 1) + passo(j, -1)) + fun(x + passo(i, -1) + passo(j, -1))) / (2 * delta)^2
+    }
+  }
+  list(gradient = g, Hessian = H)
+}
+
+# The optimizer that produced the fit, as the methods text should name it. The
+# default is BOBYQA; another one appears only after a failed convergence check.
+dta_optimizer_label <- function(fit) {
+  opt <- tryCatch(fit@optinfo$optimizer, error = function(e) "bobyqa")
+  switch(as.character(opt)[1], bobyqa = "BOBYQA", Nelder_Mead = "Nelder-Mead", nloptwrap = "NLopt BOBYQA (nloptwrap)", as.character(opt)[1])
+}
+
+dta_loglik <- function(fit) as.numeric(stats::logLik(fit))
 
 # Summary point for one test. Returns the estimates on both scales plus the two
 # covariance matrices the ellipses are drawn from: vcov for the confidence
@@ -4784,9 +4945,8 @@ dta_bivariate <- function(data, study = NULL) {
     stop("The lme4 package is required for the bivariate model. Install it with install.packages('lme4').")
   }
   long <- dta_long_format(data, study)
-  fit <- lme4::glmer(
-    cbind(true, n - true) ~ 0 + sens + spec + (0 + sens + spec | dta_study),
-    data = long, family = stats::binomial, nAGQ = 1, control = DTA_GLMER_CONTROL())
+  fit <- dta_glmer(cbind(true, n - true) ~ 0 + sens + spec + (0 + sens + spec | dta_study), long)
+  if (is.null(fit)) stop("The bivariate model could not be fitted to these data.")
   dta_summary_from_fit(fit, c("sens", "spec"), nrow(data))
 }
 
@@ -4797,23 +4957,25 @@ dta_bivariate <- function(data, study = NULL) {
 dta_summary_from_fit <- function(fit, terms, k, psi_name = "dta_study") {
   co <- summary(fit)$coefficients
   if (!all(terms %in% rownames(co))) return(NULL)
-  lsens <- co[terms[1], 1]; se_sens <- co[terms[1], 2]
-  lspec <- co[terms[2], 1]; se_spec <- co[terms[2], 2]
+  est <- co[terms, 1]
   V <- as.matrix(stats::vcov(fit))[terms, terms, drop = FALSE]
   psi <- tryCatch(as.matrix(lme4::VarCorr(fit)[[psi_name]]), error = function(e) NULL)
-  z <- stats::qnorm(0.975)
-  # log(DOR) = logit(sens) + logit(spec), so its variance is the sum of the two
-  # variances plus twice the covariance. No delta-method package needed.
-  log_dor <- lsens + lspec
-  se_log_dor <- sqrt(V[1, 1] + V[2, 2] + 2 * V[1, 2])
   # A singular fit means the between-study variance came out exactly zero: the
   # studies agree to within sampling error. The estimates stay valid, the model just
   # collapses to pooling every 2x2 table. But the prediction region then collapses
   # onto the confidence region, and a reader who is not told reads that overlap as
   # precision instead of as absence of measurable heterogeneity.
   singular <- isTRUE(tryCatch(lme4::isSingular(fit), error = function(e) FALSE))
+  lsens <- unname(est[1]); se_sens <- sqrt(V[1, 1])
+  lspec <- unname(est[2]); se_spec <- sqrt(V[2, 2])
+  z <- stats::qnorm(0.975)
+  # log(DOR) = logit(sens) + logit(spec), so its variance is the sum of the two
+  # variances plus twice the covariance. No delta-method package needed.
+  log_dor <- lsens + lspec
+  se_log_dor <- sqrt(V[1, 1] + V[2, 2] + 2 * V[1, 2])
   list(
     fit = fit, k = k,
+    optimizer = dta_optimizer_label(fit),
     logit_sens = lsens, logit_spec = lspec,
     sensitivity = stats::plogis(lsens),
     sensitivity_ci = stats::plogis(lsens + c(-1, 1) * z * se_sens),
@@ -4821,7 +4983,41 @@ dta_summary_from_fit <- function(fit, terms, k, psi_name = "dta_study") {
     specificity_ci = stats::plogis(lspec + c(-1, 1) * z * se_spec),
     dor = exp(log_dor),
     dor_ci = exp(log_dor + c(-1, 1) * z * se_log_dor),
-    vcov = V, psi = psi, singular = singular)
+    vcov = V, psi = psi, singular = singular,
+    singular_kind = dta_singular_kind(psi, singular),
+    convergence_problem = dta_convergence_problem(fit))
+}
+
+# Which boundary a singular fit reached. lme4 calls a fit singular both when a
+# between-study variance is zero and when the correlation between the two random
+# effects is +1 or -1 with both variances positive. The two mean different things
+# for the reader, so the message has to say which one happened.
+dta_singular_kind <- function(psi, singular) {
+  if (!isTRUE(singular)) return(NULL)
+  if (is.null(psi) || any(!is.finite(psi))) return("both")
+  sds <- sqrt(pmax(diag(psi), 0))
+  zero <- sds < 1e-4
+  if (all(zero)) return("both")
+  if (zero[1]) return("sensitivity")
+  if (zero[2]) return("specificity")
+  if (psi[1, 2] < 0) "correlation_negative" else "correlation_positive"
+}
+
+dta_singular_text <- function(kind) {
+  switch(kind %||% "both",
+    sensitivity = paste0("Between-study variance of sensitivity estimated at zero: the studies agree on ",
+      "sensitivity to within sampling error, so the prediction region is no wider than the confidence ",
+      "region in that direction."),
+    specificity = paste0("Between-study variance of specificity estimated at zero: the studies agree on ",
+      "specificity to within sampling error, so the prediction region is no wider than the confidence ",
+      "region in that direction."),
+    correlation_negative = , correlation_positive = paste0("Correlation between sensitivity and specificity across studies estimated at ",
+      if (identical(kind, "correlation_negative")) "-1" else "+1",
+      ", the limit of its range, while both between-study variances are above zero: the summary ",
+      "estimates stay valid, but the prediction region collapses onto a line."),
+    paste0("Between-study variance estimated at zero: these studies agree to ",
+      "within sampling error, so the summary equals pooling every 2x2 table and the prediction ",
+      "region coincides with the confidence region."))
 }
 
 # Points of an ellipse on the ROC axes. The confidence region uses the
@@ -4855,9 +5051,9 @@ dta_ellipse <- function(stats_obj, kind = c("confidence", "prediction"), level =
 # each level. The levels share the between-study structure, so separate fits
 # give different numbers from the ones the tests below are about.
 dta_bivariate_groups <- function(data, grupo, study = NULL) {
-  if (!requireNamespace("lme4", quietly = TRUE) || !requireNamespace("lmtest", quietly = TRUE)) {
+  if (!requireNamespace("lme4", quietly = TRUE)) {
     return(list(available = FALSE,
-                error = "The lme4 and lmtest packages are required for group comparisons."))
+                error = "The lme4 package is required for group comparisons."))
   }
   niveis <- levels(factor(grupo[!is.na(grupo)]))
   if (length(niveis) < 2) return(list(available = FALSE, error = "At least two levels are required."))
@@ -4875,16 +5071,15 @@ dta_bivariate_groups <- function(data, grupo, study = NULL) {
   }
   se_terms <- paste0("se", rotulo(seq_along(niveis)))
   sp_terms <- paste0("sp", rotulo(seq_along(niveis)))
-  ctl <- DTA_GLMER_CONTROL()
   aleatorio <- "(0 + sens + spec | dta_study)"
-  ajusta <- function(fixos) tryCatch(lme4::glmer(
+  ajusta <- function(fixos) tryCatch(dta_glmer(
     stats::as.formula(paste("cbind(true, n - true) ~ 0 +", fixos, "+", aleatorio)),
-    data = long, family = stats::binomial, control = ctl), error = function(e) NULL)
+    long), error = function(e) NULL)
 
   modelo_a <- ajusta("sens + spec")
   modelo_b <- ajusta(paste(c(se_terms, sp_terms), collapse = " + "))
   if (is.null(modelo_a) || is.null(modelo_b)) {
-    return(list(available = FALSE, error = "The group model did not converge."))
+    return(list(available = FALSE, error = "The group model could not be fitted."))
   }
   modelo_c <- ajusta(paste(c("sens", sp_terms), collapse = " + "))
   modelo_d <- ajusta(paste(c(se_terms, "spec"), collapse = " + "))
@@ -4893,14 +5088,21 @@ dta_bivariate_groups <- function(data, grupo, study = NULL) {
     dta_summary_from_fit(modelo_b, c(se_terms[i], sp_terms[i]), sum(d$dta_group == niveis[i])))
   names(por_nivel) <- niveis
 
-  p_de <- function(m) if (is.null(m)) NA_real_ else
-    tryCatch(lmtest::lrtest(modelo_b, m)[["Pr(>Chisq)"]][2], error = function(e) NA_real_)
+  # Likelihood-ratio test of a reduced model against the full group model. The
+  # degrees of freedom are the number of fixed effects the reduced model drops.
+  npar <- function(m) length(lme4::fixef(m))
+  p_lr <- function(cheio, reduzido) {
+    if (is.null(cheio) || is.null(reduzido)) return(NA_real_)
+    gl <- npar(cheio) - npar(reduzido)
+    est <- 2 * (dta_loglik(cheio) - dta_loglik(reduzido))
+    if (gl < 1 || !is.finite(est)) return(NA_real_)
+    stats::pchisq(max(est, 0), df = gl, lower.tail = FALSE)
+  }
   list(
     available = TRUE, error = NULL, levels = niveis, by_level = por_nivel,
     studies = length(unique(long$dta_study)),
-    p_overall = tryCatch(lmtest::lrtest(modelo_a, modelo_b)[["Pr(>Chisq)"]][2],
-                         error = function(e) NA_real_),
-    p_sensitivity = p_de(modelo_c), p_specificity = p_de(modelo_d))
+    p_overall = p_lr(modelo_b, modelo_a),
+    p_sensitivity = p_lr(modelo_b, modelo_c), p_specificity = p_lr(modelo_b, modelo_d))
 }
 
 # Fits one diagnostic test. A subgroup column with fewer than two usable levels
@@ -4921,9 +5123,11 @@ analyze_diagnostic_single <- function(data, params) {
   # rules out pooling sensitivity and specificity separately, because it ignores
   # the correlation between them induced by threshold variation. Every summary
   # the user sees comes from the bivariate fit below.
+  # metaprop refuses n = 0, so each forest lists only the studies that have that arm.
   proporcao <- function(evento, total) {
+    tem <- total > 0
     args <- list(
-      event = evento, n = total, studlab = data$study, data = data,
+      event = evento[tem], n = total[tem], studlab = data$study[tem], data = data[tem, , drop = FALSE],
       random = model_flags$random, common = model_flags$common,
       sm = params$sm, method.ci = params$method_ci, method.tau = params$method_tau
     )
@@ -4958,8 +5162,9 @@ analyze_diagnostic_single <- function(data, params) {
   sens <- data$TP / (data$TP + data$FN)
   spec <- data$TN / (data$TN + data$FP)
   fpr <- 1 - spec
-  threshold_spearman <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "spearman"))
-  threshold_pearson <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "pearson"))
+  # A study with an empty arm has no point in ROC space, so it is left out here.
+  threshold_spearman <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "spearman", use = "complete.obs"))
+  threshold_pearson <- suppressWarnings(stats::cor(diagnostic_logit(sens), diagnostic_logit(fpr), method = "pearson", use = "complete.obs"))
 
   list(
     outcome_name = params$outcome_name,
@@ -4968,6 +5173,7 @@ analyze_diagnostic_single <- function(data, params) {
     specificity = specificity_object,
     dor = dor_object,
     few_studies_warning = diagnostic_few_studies_warning(nrow(data)),
+    single_class_warning = diagnostic_single_class_warning(data),
     bivariate = bivariate,
     bivariate_error = bivariate_error,
     threshold_spearman = threshold_spearman,
@@ -5182,6 +5388,17 @@ analyze_diagnostic_comparative <- function(data, params) {
   }
 
   data <- data[data$test %in% c(test_a, test_b), , drop = FALSE]
+  # Only studies that evaluated both tests enter the comparison. A study with one
+  # of the two would still enter the joint model, but the comparison is reported
+  # as paired, and that study would be counted among the paired ones.
+  has_both <- vapply(split(as.character(data$test), data$study),
+                     function(t) all(c(test_a, test_b) %in% t), logical(1))
+  unpaired_studies <- names(has_both)[!has_both]
+  data <- data[data$study %in% names(has_both)[has_both], , drop = FALSE]
+  if (sum(has_both) < MIN_STUDIES) {
+    stop(paste0("Only ", sum(has_both), " studies evaluated both ", test_a, " and ", test_b,
+                "; comparing the two tests needs at least ", MIN_STUDIES, " such studies."), call. = FALSE)
+  }
   data$test <- factor(data$test, levels = c(test_a, test_b))
 
   # Drawing only, as in the single-test module.
@@ -5207,6 +5424,7 @@ analyze_diagnostic_comparative <- function(data, params) {
     sensitivity = sensitivity_object,
     specificity = specificity_object,
     groups = groups,
+    unpaired_studies = unpaired_studies,
     few_studies_warning = diagnostic_few_studies_warning(length(unique(data$study))),
     bivariate_error = if (isTRUE(groups$available)) NULL else groups$error
   )
@@ -5397,16 +5615,28 @@ diagnostic_comparative_lr_text <- function(result, component) {
   p <- switch(component, overall = g$p_overall, sensitivity = g$p_sensitivity,
               specificity = g$p_specificity, NA_real_)
   p_text <- if (is.na(p)) "NA" else format.pval(p, digits = 3, eps = 0.001)
-  conclusion <- if (!is.na(p) && p < 0.05) {
+  conclusion <- if (is.na(p)) {
+    "The test could not be computed, because one of the two models did not fit, so no conclusion can be drawn."
+  } else if (p < 0.05) {
     paste0("There is statistical evidence that ", interpretation_target, " differs between the selected tests.")
   } else {
     paste0("There is no clear statistical evidence that ", interpretation_target, " differs between the selected tests.")
   }
+  # Each test sets the full model (each test with its own sensitivity and
+  # specificity) against a different reduced model.
+  reduced_model <- switch(
+    component,
+    sensitivity = "the model with the same sensitivity for both tests",
+    specificity = "the model with the same specificity for both tests",
+    "the model with no test effect"
+  )
 
   c(
     paste0(heading, " for ", result$test_a, " vs ", result$test_b),
     paste0("Paired studies used: ", g$studies),
-    paste0("Likelihood-ratio test against the model with no test effect: p = ", p_text, "."),
+    if (length(result$unpaired_studies) > 0) paste0("Left out because they evaluated only one of the two tests: ",
+                                                     paste(result$unpaired_studies, collapse = ", "), "."),
+    paste0("Likelihood-ratio test against ", reduced_model, ": p = ", p_text, "."),
     conclusion,
     "",
     diagnostic_comparative_accuracy_lines(result),
@@ -5772,7 +6002,7 @@ plot_network_binary_split <- function(result, col_points = "darkblue") {
   plot(
     split_object,
     just = "center",
-    col.studlab = "10mm",
+    colgap.studlab = "10mm",
     col.square = col_points,
     col.square.lines = "black",
     col.diamond = "black",
@@ -6281,8 +6511,10 @@ plot_binary_loo <- function(result, col_square = "lightblue") {
     meta_loo,
     col.bg = col_square,
     col.diamond = "black",
-    xlab = paste(result$label_left, "   ", result$label_right),
-    ff.xlab = "bold",
+    # The direction labels sit under each side of the null line, as in the
+    # main forest plot, instead of one centred axis title.
+    label.left = result$label_left,
+    label.right = result$label_right,
     rightcols = c("effect", "ci", "I2", "pval"),
     colgap.right = "4mm",
     just = "center"
@@ -6333,55 +6565,13 @@ plot_binary_subgroup <- function(result, col_square, col_square_lines, sort_stud
 plot_binary_metareg <- function(result, col_square = "red") {
   table_df <- extract_binary_metareg_table(result)
   plot_metareg_with_header(table_df, function() {
-    ylab_value <- if (result$sm %in% c("RR", "OR")) paste("Log", result$sm) else result$sm
-    bubble_object <- meta::metareg(result$meta, stats::as.formula(paste0("~ `", result$metareg_col, "`")))
-    meta::bubble(
-      bubble_object,
-      xlab = result$metareg_col,
-      ylab = ylab_value,
-      studlab = TRUE,
-      bg = col_square,
-      backtransf = FALSE
-    )
+    draw_metareg_bubble(result, if (result$sm %in% c("RR", "OR")) paste("Log", result$sm) else result$sm, col_square)
   })
 }
 
 # Meta-regression table for the two-arm binary module.
 extract_binary_metareg_table <- function(result) {
-  if (is.null(result) || is.null(result$metareg)) {
-    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
-  }
-
-  s <- summary(result$metareg)
-  beta_values <- as.numeric(s$beta)
-  rownames_beta <- rownames(s$beta)
-  row_index <- if ("easy_meta_metareg_covariate" %in% rownames_beta) {
-    which(rownames_beta == "easy_meta_metareg_covariate")[1]
-  } else {
-    min(2, length(beta_values))
-  }
-
-  estimate <- beta_values[row_index]
-  lower_ci <- as.numeric(s$ci.lb)[row_index]
-  upper_ci <- as.numeric(s$ci.ub)[row_index]
-  p_value <- as.numeric(s$pval)[row_index]
-  r2_value <- suppressWarnings(as.numeric(s$R2)[1])
-  if (is.na(r2_value) && !is.null(result$metareg_null$tau2) && !is.null(result$metareg$tau2)) {
-    tau2_null <- as.numeric(result$metareg_null$tau2)[1]
-    tau2_model <- as.numeric(result$metareg$tau2)[1]
-    if (!is.na(tau2_null) && !is.na(tau2_model) && tau2_null > 0) {
-      r2_value <- max(0, (tau2_null - tau2_model) / tau2_null) * 100
-    }
-  }
-
-  data.frame(
-    Covariate = result$metareg_col,
-    `Coefficient (β)` = sprintf("%.4f", estimate),
-    `95% CI` = sprintf("%.4f to %.4f", lower_ci, upper_ci),
-    `P-value` = format.pval(p_value, digits = 3, eps = 0.001),
-    R2 = if (is.na(r2_value)) "NA" else if (r2_value <= 1) sprintf("%.1f%%", 100 * r2_value) else sprintf("%.2f%%", r2_value),
-    check.names = FALSE
-  )
+  metareg_coefficient_table(result)
 }
 
 # Two-arm continuous outcome. The median and IQR module reuses these same
@@ -6389,6 +6579,7 @@ extract_binary_metareg_table <- function(result) {
 # converted to a mean and an SD, so there is nothing left to distinguish.
 plot_cont_mean_forest <- function(result, col_square, col_square_lines, sort_studies = FALSE) {
   extra_cols <- forest_extra_columns(result)
+  weight_col <- forest_weight_column(result$meta, result$model_choice)
   meta::forest(
     result$meta,
     layout = "Revman",
@@ -6397,8 +6588,8 @@ plot_cont_mean_forest <- function(result, col_square, col_square_lines, sort_stu
     label.c = result$label_c,
     label.left = result$label_left,
     label.right = result$label_right,
-    leftcols = c("studlab", extra_cols, "mean.e", "sd.e", "n.e", "mean.c", "sd.c", "n.c", "w.random", "effect", "ci"),
-    leftlabs = c("Studies", extra_cols, "Mean", "SD", "Total", "Mean", "SD", "Total", "Weight", result$sm, "95% CI"),
+    leftcols = c("studlab", extra_cols, "mean.e", "sd.e", "n.e", "mean.c", "sd.c", "n.c", weight_col, "effect", "ci"),
+    leftlabs = c("Studies", extra_cols, "Mean", "SD", "Total", "Mean", "SD", "Total", forest_weight_labels(weight_col), result$sm, "95% CI"),
     test.overall.random = result$model_choice %in% c("random", "both"),
     test.overall.common = result$model_choice %in% c("fixed", "both"),
     colgap = "2mm",
@@ -6418,8 +6609,10 @@ plot_cont_mean_loo <- function(result, col_square = "lightblue") {
     meta_loo,
     col.bg = col_square,
     col.diamond = "black",
-    xlab = paste(result$label_left, "   ", result$label_right),
-    ff.xlab = "bold",
+    # The direction labels sit under each side of the null line, as in the
+    # main forest plot, instead of one centred axis title.
+    label.left = result$label_left,
+    label.right = result$label_right,
     rightcols = c("effect", "ci", "I2", "pval"),
     colgap.right = "4mm",
     just = "center"
@@ -6441,6 +6634,7 @@ plot_cont_mean_funnel <- function(result, col_square = "red") {
 # Subgroup forest for the continuous module.
 plot_cont_mean_subgroup <- function(result, col_square, col_square_lines, sort_studies = FALSE) {
   extra_cols <- forest_extra_columns(result)
+  weight_col <- forest_weight_column(result$subgroup, result$model_choice)
   meta::forest(
     result$subgroup,
     layout = "Revman",
@@ -6449,8 +6643,8 @@ plot_cont_mean_subgroup <- function(result, col_square, col_square_lines, sort_s
     label.c = result$label_c,
     label.left = result$label_left,
     label.right = result$label_right,
-    leftcols = c("studlab", extra_cols, "mean.e", "sd.e", "n.e", "mean.c", "sd.c", "n.c", "w.random", "effect", "ci"),
-    leftlabs = c("Studies", extra_cols, "Mean", "SD", "Total", "Mean", "SD", "Total", "Weight", result$sm, "95% CI"),
+    leftcols = c("studlab", extra_cols, "mean.e", "sd.e", "n.e", "mean.c", "sd.c", "n.c", weight_col, "effect", "ci"),
+    leftlabs = c("Studies", extra_cols, "Mean", "SD", "Total", "Mean", "SD", "Total", forest_weight_labels(weight_col), result$sm, "95% CI"),
     colgap = "2mm",
     digits = 2,
     digits.sd = 2,
@@ -6471,221 +6665,23 @@ plot_cont_mean_subgroup <- function(result, col_square, col_square_lines, sort_s
 plot_cont_mean_metareg <- function(result, col_square = "red") {
   table_df <- extract_cont_mean_metareg_table(result)
   plot_metareg_with_header(table_df, function() {
-    y_axis_label <- if (identical(result$sm, "SMD")) "Standardized mean difference" else "Mean difference"
-    bubble_object <- meta::metareg(result$meta, stats::as.formula(paste0("~ `", result$metareg_col, "`")))
-    meta::bubble(
-      bubble_object,
-      xlab = result$metareg_col,
-      ylab = y_axis_label,
-      studlab = TRUE,
-      bg = col_square,
-      backtransf = FALSE
-    )
+    draw_metareg_bubble(result, if (identical(result$sm, "SMD")) "Standardized mean difference" else "Mean difference", col_square)
   })
 }
 
 # Meta-regression table for two-arm continuous, mean and SD.
 extract_cont_mean_metareg_table <- function(result) {
-  if (is.null(result) || is.null(result$metareg)) {
-    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
-  }
-  s <- summary(result$metareg)
-  beta_values <- as.numeric(s$beta)
-  rownames_beta <- rownames(s$beta)
-  row_index <- if ("easy_meta_metareg_covariate" %in% rownames_beta) which(rownames_beta == "easy_meta_metareg_covariate")[1] else min(2, length(beta_values))
-  estimate <- beta_values[row_index]
-  lower_ci <- as.numeric(s$ci.lb)[row_index]
-  upper_ci <- as.numeric(s$ci.ub)[row_index]
-  p_value <- as.numeric(s$pval)[row_index]
-  r2_value <- suppressWarnings(as.numeric(s$R2)[1])
-  if (is.na(r2_value) && !is.null(result$metareg_null$tau2) && !is.null(result$metareg$tau2)) {
-    tau2_null <- as.numeric(result$metareg_null$tau2)[1]
-    tau2_model <- as.numeric(result$metareg$tau2)[1]
-    if (!is.na(tau2_null) && !is.na(tau2_model) && tau2_null > 0) {
-      r2_value <- max(0, (tau2_null - tau2_model) / tau2_null) * 100
-    }
-  }
-  data.frame(
-    Covariate = result$metareg_col,
-    `Coefficient (β)` = sprintf("%.4f", estimate),
-    `95% CI` = sprintf("%.4f to %.4f", lower_ci, upper_ci),
-    `P-value` = format.pval(p_value, digits = 3, eps = 0.001),
-    R2 = if (is.na(r2_value)) "NA" else if (r2_value <= 1) sprintf("%.1f%%", 100 * r2_value) else sprintf("%.2f%%", r2_value),
-    check.names = FALSE
-  )
+  metareg_coefficient_table(result)
 }
 
 # Meta-regression table for single-arm means.
 extract_single_mean_metareg_table <- function(result) {
-  if (is.null(result) || is.null(result$metareg)) {
-    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
-  }
-
-  s <- summary(result$metareg)
-  beta_values <- as.numeric(s$beta)
-  rownames_beta <- rownames(s$beta)
-  row_index <- if ("easy_meta_metareg_covariate" %in% rownames_beta) {
-    which(rownames_beta == "easy_meta_metareg_covariate")[1]
-  } else {
-    min(2, length(beta_values))
-  }
-
-  estimate <- beta_values[row_index]
-  lower_ci <- as.numeric(s$ci.lb)[row_index]
-  upper_ci <- as.numeric(s$ci.ub)[row_index]
-  p_value <- as.numeric(s$pval)[row_index]
-  r2_value <- suppressWarnings(as.numeric(s$R2)[1])
-  if (is.na(r2_value) && !is.null(result$metareg_null$tau2) && !is.null(result$metareg$tau2)) {
-    tau2_null <- as.numeric(result$metareg_null$tau2)[1]
-    tau2_model <- as.numeric(result$metareg$tau2)[1]
-    if (!is.na(tau2_null) && !is.na(tau2_model) && tau2_null > 0) {
-      r2_value <- max(0, (tau2_null - tau2_model) / tau2_null) * 100
-    }
-  }
-
-  data.frame(
-    Covariate = result$metareg_col,
-    `Coefficient (β)` = sprintf("%.4f", estimate),
-    `95% CI` = sprintf("%.4f to %.4f", lower_ci, upper_ci),
-    `P-value` = format.pval(p_value, digits = 3, eps = 0.001),
-    R2 = if (is.na(r2_value)) "NA" else if (r2_value <= 1) sprintf("%.1f%%", 100 * r2_value) else sprintf("%.2f%%", r2_value),
-    check.names = FALSE
-  )
+  metareg_coefficient_table(result)
 }
 
 # Meta-regression table for single-arm proportions.
 extract_single_prop_metareg_table <- function(result) {
-  if (is.null(result) || is.null(result$metareg)) {
-    return(data.frame(Message = if (is.null(result)) "Run the analysis first." else "Pick a moderator column to build this table."))
-  }
-
-  # Reads one named number out of a list that may not carry it, so a missing
-  # statistic comes back as NA instead of stopping the summary.
-  extract_named_numeric <- function(x, candidates) {
-    if (is.null(x)) return(NA_real_)
-
-    x_names <- names(x)
-    if (!is.null(x_names)) {
-      for (candidate in candidates) {
-        hit <- which(tolower(x_names) == tolower(candidate))
-        if (length(hit) > 0) {
-          value <- suppressWarnings(as.numeric(x[[hit[1]]]))
-          if (length(value) > 0 && !is.na(value[1])) return(value[1])
-        }
-      }
-    }
-
-    if (is.list(x)) {
-      for (element in x) {
-        value <- extract_named_numeric(element, candidates)
-        if (!is.na(value)) return(value)
-      }
-    }
-
-    NA_real_
-  }
-
-  metareg_summary <- summary(result$metareg)
-  coefficient_matrix <- NULL
-
-  coefficient_matrix <- tryCatch(
-    coef(metareg_summary),
-    error = function(e) NULL
-  )
-
-  if (is.null(coefficient_matrix) && !is.null(metareg_summary$beta)) {
-    beta_values <- as.numeric(metareg_summary$beta)
-    names(beta_values) <- names(metareg_summary$beta)
-
-    se_values <- if (!is.null(metareg_summary$se)) as.numeric(metareg_summary$se) else rep(NA_real_, length(beta_values))
-    p_values <- if (!is.null(metareg_summary$pval)) as.numeric(metareg_summary$pval) else rep(NA_real_, length(beta_values))
-    ci_lb_values <- if (!is.null(metareg_summary$ci.lb)) as.numeric(metareg_summary$ci.lb) else rep(NA_real_, length(beta_values))
-    ci_ub_values <- if (!is.null(metareg_summary$ci.ub)) as.numeric(metareg_summary$ci.ub) else rep(NA_real_, length(beta_values))
-
-    coefficient_matrix <- cbind(
-      estimate = beta_values,
-      se = se_values,
-      pval = p_values,
-      ci.lb = ci_lb_values,
-      ci.ub = ci_ub_values
-    )
-    rownames(coefficient_matrix) <- names(beta_values)
-  }
-
-  if (is.null(coefficient_matrix)) {
-    return(data.frame(
-      Covariate = result$metareg_col,
-      `Coefficient (β)` = NA_character_,
-      `95% CI` = NA_character_,
-      `P-value` = NA_character_,
-      R2 = if (!is.null(result$metareg$R2)) as.character(result$metareg$R2) else NA_character_,
-      check.names = FALSE
-    ))
-  }
-
-  coefficient_matrix <- as.matrix(coefficient_matrix)
-  row_index <- if ("easy_meta_metareg_covariate" %in% rownames(coefficient_matrix)) {
-    "easy_meta_metareg_covariate"
-  } else if (result$metareg_col %in% rownames(coefficient_matrix)) {
-    result$metareg_col
-  } else if (nrow(coefficient_matrix) >= 2) {
-    rownames(coefficient_matrix)[2]
-  } else {
-    rownames(coefficient_matrix)[1]
-  }
-
-  estimate <- if ("estimate" %in% colnames(coefficient_matrix)) coefficient_matrix[row_index, "estimate"] else coefficient_matrix[row_index, 1]
-  p_value <- if ("pval" %in% colnames(coefficient_matrix)) coefficient_matrix[row_index, "pval"] else if (ncol(coefficient_matrix) >= 4) coefficient_matrix[row_index, 4] else NA_real_
-  lower_ci <- if ("ci.lb" %in% colnames(coefficient_matrix)) coefficient_matrix[row_index, "ci.lb"] else NA_real_
-  upper_ci <- if ("ci.ub" %in% colnames(coefficient_matrix)) coefficient_matrix[row_index, "ci.ub"] else NA_real_
-
-  r2_value <- NA_real_
-  if (!is.null(metareg_summary$R2)) {
-    r2_value <- suppressWarnings(as.numeric(metareg_summary$R2)[1])
-  }
-  if (is.na(r2_value) && !is.null(result$metareg$R2)) {
-    r2_value <- suppressWarnings(as.numeric(result$metareg$R2)[1])
-  }
-  if (is.na(r2_value)) {
-    r2_value <- extract_named_numeric(
-      metareg_summary,
-      candidates = c("R2", "r2", "R2 analog", "R2.analog", "R2_analog"),
-    )
-  }
-  if (is.na(r2_value)) {
-    r2_value <- extract_named_numeric(
-      result$metareg,
-      candidates = c("R2", "r2", "R2 analog", "R2.analog", "R2_analog"),
-    )
-  }
-
-  if (is.na(r2_value)) {
-    tau2_null <- suppressWarnings(as.numeric(result$metareg_null$tau2))
-    tau2_model <- suppressWarnings(as.numeric(result$metareg$tau2))
-
-    if (length(tau2_null) > 0 && length(tau2_model) > 0 &&
-        !is.na(tau2_null[1]) && !is.na(tau2_model[1]) && tau2_null[1] > 0) {
-      r2_value <- max(0, (tau2_null[1] - tau2_model[1]) / tau2_null[1]) * 100
-    }
-  }
-
-  r2_display <- NA_character_
-  if (!is.na(r2_value)) {
-    r2_display <- if (r2_value <= 1) {
-      sprintf("%.1f%%", 100 * r2_value)
-    } else {
-      sprintf("%.2f%%", r2_value)
-    }
-  }
-
-  data.frame(
-    Covariate = result$metareg_col,
-    `Coefficient (β)` = if (is.na(estimate)) NA_character_ else sprintf("%.4f", estimate),
-    `95% CI` = if (is.na(lower_ci) || is.na(upper_ci)) NA_character_ else sprintf("%.4f to %.4f", lower_ci, upper_ci),
-    `P-value` = if (is.na(p_value)) NA_character_ else format.pval(p_value, digits = 3, eps = 0.001),
-    R2 = r2_display,
-    check.names = FALSE
-  )
+  metareg_coefficient_table(result)
 }
 
 
@@ -7111,7 +7107,7 @@ methods_meta_secondary_sentences <- function(result, doc) {
     out <- c(out, paste0("The association between ", result$metareg_col, " and the effect size was examined with ", model_text,
                          ", fitted with the metafor package", methods_cite(doc, "viechtbauer2010"),
                          "; the moderator was entered as a continuous variable and tested with ", test_text,
-                         if (!identical(rma_method, "FE")) ", and the proportion of between-study variance it explained (R²) was reported" else "", "."))
+                         if (!is.null(result$metareg$R2)) ", and the proportion of between-study variance it explained (R²) was reported" else "", "."))
   }
   out
 }
@@ -7216,6 +7212,14 @@ methods_network_paragraphs <- function(result, module, doc) {
   list(paste(software, data_text, model, consistency, ranking))
 }
 
+# Optimizer named in the methods text. In a comparison each level comes from the
+# same joint model, so the first level stands for all of them.
+dta_methods_optimizer <- function(result, single) {
+  b <- if (single) result$bivariate else result$groups$by_level[[1]]
+  o <- b$optimizer
+  if (is.null(o) || is.na(o)) "BOBYQA" else o
+}
+
 methods_diagnostic_paragraphs <- function(result, module, doc) {
   software <- paste0("All analyses were performed in MetaVidence version ", METAVIDENCE_CITATION$software$version,
                      methods_metavidence_cite(), ", which runs R version ", getRversion(),
@@ -7223,23 +7227,36 @@ methods_diagnostic_paragraphs <- function(result, module, doc) {
                      " and the meta package version ", methods_pkg_version("meta"), methods_cite(doc, "balduzzi2019"), ".")
   model_core <- paste0("a bivariate binomial generalized linear mixed model", methods_cite(doc, "chu2006"),
                        ", the generalized linear mixed model form of the bivariate model", methods_cite(doc, "reitsma2005"))
-  fit_text <- "The model had logit-transformed sensitivity and specificity as fixed effects and correlated random effects for study, and was fitted by maximum likelihood (Laplace approximation) with the BOBYQA optimizer."
+  fit_text <- paste0("The model had logit-transformed sensitivity and specificity as fixed effects and correlated random effects for study, and was fitted by maximum likelihood ",
+                     "(Laplace approximation) with the ", dta_methods_optimizer(result, identical(module, "diagnostic_single")), " optimizer.")
 
   if (identical(module, "diagnostic_single")) {
-    k <- nrow(result$data)
+    # Deeks' test runs on the DOR of each study, so a study with an empty arm drops out.
+    k <- sum((result$data$TP + result$data$FN) > 0 & (result$data$TN + result$data$FP) > 0)
     pooled <- paste0("For each study, the numbers of true positives, false positives, false negatives and true negatives were extracted. Sensitivity and specificity were pooled jointly with ",
                      model_core, ". ", fit_text,
                      " Summary sensitivity, specificity and diagnostic odds ratio (DOR) were reported with 95% confidence intervals, the variance of the log DOR being derived from the covariance of the two logit estimates, and 95% confidence and prediction regions were drawn around the summary point in receiver operating characteristic space.")
     display <- paste0("Study-level sensitivity and specificity were displayed in forest plots with Clopper-Pearson 95% confidence intervals; they were not pooled separately. A threshold effect was explored with the Spearman correlation between logit sensitivity and logit false-positive rate. Small-study effects were assessed with Deeks' funnel plot asymmetry test",
-                      methods_cite(doc, "deeks2005"), " when at least 10 studies were available, with a continuity correction of 0.5 added to every 2 × 2 table",
+                      methods_cite(doc, "deeks2005"), " when at least 10 studies were available, with a continuity correction of 0.5 added to the 2 × 2 tables with a zero cell",
                       if (k < 10) paste0("; with ", k, " studies in this analysis, the test was not performed.") else ".")
-    return(list(paste(software, pooled, display)))
+    d <- result$data
+    n_so_sens <- sum((d$TN + d$FP) <= 0)
+    n_so_spec <- sum((d$TP + d$FN) <= 0)
+    one_arm <- if (n_so_sens + n_so_spec > 0) {
+      paste0(" Studies with no ", if (n_so_spec == 0) "non-diseased" else if (n_so_sens == 0) "diseased" else "diseased or no non-diseased",
+             " participants (", n_so_sens + n_so_spec, ") were kept in the model with an empty arm, so they informed only ",
+             if (n_so_spec == 0) "sensitivity" else if (n_so_sens == 0) "specificity" else "the measure they reported",
+             ", and they were left out of the threshold correlation and of Deeks' test.")
+    } else ""
+    return(list(paste0(paste(software, pooled, display), one_arm)))
   }
 
   pooled <- paste0("For each study and test, the numbers of true positives, false positives, false negatives and true negatives were extracted. The two tests (", result$test_a, " and ", result$test_b, ") were compared in a single ",
-                   sub("^a ", "", model_core), ", with test type as a covariate, so that results from the same study shared their random effects. ", fit_text)
-  tests <- paste0("Summary sensitivity and specificity with 95% confidence intervals were derived for each test from this joint model, and differences between the tests were assessed with likelihood-ratio tests comparing models with and without test-specific parameters, for sensitivity and specificity jointly and for each separately (lmtest package version ",
-                  methods_pkg_version("lmtest"), ").")
+                   sub("^a ", "", model_core), ", with test type as a covariate, so that results from the same study shared their random effects. ",
+                   "Only the ", length(unique(result$data$study)), " studies that evaluated both tests were included",
+                   if (length(result$unpaired_studies) > 0) paste0("; ", length(result$unpaired_studies), " that evaluated only one of them were left out") else "",
+                   ". ", fit_text)
+  tests <- paste0("Summary sensitivity and specificity with 95% confidence intervals were derived for each test from this joint model, and differences between the tests were assessed with likelihood-ratio tests comparing models with and without test-specific parameters, for sensitivity and specificity jointly and for each separately.")
   display <- "Study-level sensitivity and specificity were displayed in forest plots with Clopper-Pearson 95% confidence intervals; they were not pooled separately."
   list(paste(software, pooled, tests, display))
 }
@@ -7285,9 +7302,13 @@ methods_record_pairs <- function(result, module) {
           V = "Yes, t distribution with k - 1 df",
           HTS = "Yes, t distribution with k - 2 df",
           paste("Yes,", methods_first(m$method.predict))) else "No", level)
+    # Listed only when meta actually added it to some study: m$incr holds the
+    # default even under Peto, Freeman-Tukey or arcsine, which use no correction.
     incr <- suppressWarnings(as.numeric(methods_first(m$incr, NA)))
-    if (!is.na(incr) && incr > 0) {
-      add("Continuity correction", paste0(incr, if (identical(methods_first(m$method.incr), "all")) ", all studies" else ", studies with a zero cell"), level)
+    incr_applied <- any(suppressWarnings(as.numeric(c(m$incr.e, m$incr.c, m$incr.event))) > 0, na.rm = TRUE)
+    if (!is.na(incr) && incr > 0 && incr_applied) {
+      add("Continuity correction", paste0(incr, if (identical(methods_first(m$method.incr), "all")) ", all studies" else ", studies with a zero cell",
+                                          if (identical(methods_first(m$method), "GLMM")) " (study-level estimates only; the GLMM pools the raw counts)" else ""), level)
     }
     if (module %in% c("cont_mean", "single_mean") && !is.null(m$method.mean)) {
       sc <- methods_sd_scenarios(m)
@@ -7327,15 +7348,25 @@ methods_record_pairs <- function(result, module) {
     if (!single) add("Tests compared", paste(result$test_a, "and", result$test_b))
     add("Model", if (single) "Bivariate binomial GLMM (random effects for study)"
                  else "Bivariate binomial GLMM with test as covariate (random effects for study)")
-    add("Estimation", "Maximum likelihood, Laplace approximation (lme4::glmer, BOBYQA)")
+    opt <- dta_methods_optimizer(result, single)
+    add("Estimation", paste0("Maximum likelihood, Laplace approximation (lme4::glmer, ", opt, ")"))
     add("Summary measures", if (single) "Sensitivity, specificity and DOR with 95% CI; 95% confidence and prediction regions"
                             else "Sensitivity and specificity per test with 95% CI")
-    if (!single) add("Comparison of tests", "Likelihood-ratio tests (lmtest::lrtest)")
+    if (!single) add("Comparison of tests", "Likelihood-ratio tests")
+    conv <- if (single) result$bivariate$convergence_problem
+            else unlist(lapply(result$groups$by_level, function(b) b$convergence_problem))
+    add("Convergence", if (length(conv) == 0) "Yes"
+                       else "No, the model did not converge with any optimizer; the estimates may be wrong")
     add("Study-level CI", "Clopper-Pearson")
     if (single) {
       add("Threshold effect", "Spearman correlation, logit sensitivity vs logit false-positive rate")
       add("Small-study effects", "Deeks' test when k >= 10")
-      add("Singular fit", if (isTRUE(result$bivariate$singular)) "Yes (between-study variance estimated as zero)" else "No")
+      add("Singular fit", if (isTRUE(result$bivariate$singular)) switch(result$bivariate$singular_kind %||% "both",
+        sensitivity = "Yes (between-study variance of sensitivity estimated as zero)",
+        specificity = "Yes (between-study variance of specificity estimated as zero)",
+        correlation_negative = "Yes (correlation between the random effects estimated at -1)",
+        correlation_positive = "Yes (correlation between the random effects estimated at +1)",
+        "Yes (between-study variance estimated as zero)") else "No")
       add("Studies (k)", nrow(result$data))
     } else {
       add("Studies (k)", length(unique(result$data$study)))
@@ -7355,7 +7386,7 @@ methods_record_pairs <- function(result, module) {
   pkgs <- switch(module,
     network_binary = , network_cont = , network_precalc_ci = c("meta", "netmeta"),
     diagnostic_single = c("meta", "lme4"),
-    diagnostic_comparative = c("meta", "lme4", "lmtest"),
+    diagnostic_comparative = c("meta", "lme4"),
     c("meta", "metafor"))
   add("MetaVidence version", METAVIDENCE_CITATION$software$version)
   add("R version", as.character(getRversion()))
@@ -7947,23 +7978,17 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, prediction = prediction_flag,
         subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_escalc_data <- NULL
     if (nzchar(metareg_col)) {
-      escalc_data <- metafor::escalc(measure = "PLO", xi = event, ni = n, data = data)
-      metareg_escalc_data <- escalc_data
-      metareg_null_object <- metafor::rma(yi, vi, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_escalc = metareg_escalc_data,
       subgroup_col = subgroup_col, metareg_col = metareg_col, forest_cols = forest_cols,
       model_choice = model_choice, prediction_flag = prediction_flag
     )
@@ -8027,27 +8052,17 @@ server <- function(input, output, session) {
         method.tau = params$method_tau, method.random.ci = params$method_random_ci %||% "classic", prediction = prediction_flag, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
         subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_escalc_data <- NULL
     if (nzchar(metareg_col)) {
-      escalc_data <- if (identical(params$sm, "MLN")) {
-        transform(data_for_reg, yi = log(mean), vi = (sd^2) / (n * mean^2))
-      } else {
-        transform(data_for_reg, yi = mean, vi = (sd^2) / n)
-      }
-      metareg_escalc_data <- escalc_data
-      metareg_null_object <- metafor::rma(yi, vi, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data_for_reg$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data_for_reg, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_escalc = metareg_escalc_data,
       subgroup_col = subgroup_col, metareg_col = metareg_col, sm = params$sm,
       model_choice = model_choice, prediction_flag = prediction_flag, forest_cols = forest_cols
     )
@@ -8088,24 +8103,17 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, prediction = prediction_flag,
         method.predict = params$method_predict, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_escalc_data <- NULL
     if (nzchar(metareg_col)) {
-      escalc_measure <- switch(params$sm, RR = "RR", OR = "OR", RD = "RD", "RR")
-      escalc_data <- metafor::escalc(measure = escalc_measure, ai = event.e, bi = n.e - event.e, ci = event.c, di = n.c - event.c, data = data)
-      metareg_escalc_data <- escalc_data
-      metareg_null_object <- metafor::rma(yi, vi, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_escalc = metareg_escalc_data,
       subgroup_col = subgroup_col, metareg_col = metareg_col, model_choice = model_choice,
       prediction_flag = prediction_flag, sm = params$sm, label_e = params$label_e, label_c = params$label_c,
       label_left = params$label_left, label_right = params$label_right, forest_cols = forest_cols
@@ -8162,29 +8170,17 @@ server <- function(input, output, session) {
         random = model_flags$random, common = model_flags$common, sm = params$sm,
         studlab = data_for_reg[["study"]], subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_escalc_data <- NULL
     if (nzchar(metareg_col)) {
-      escalc_measure <- if (identical(params$sm, "SMD")) "SMD" else "MD"
-      escalc_data <- metafor::escalc(
-        measure = escalc_measure,
-        m1i = data_for_reg[["mean.e"]], sd1i = data_for_reg[["sd.e"]], n1i = data_for_reg[["n.e"]],
-        m2i = data_for_reg[["mean.c"]], sd2i = data_for_reg[["sd.c"]], n2i = data_for_reg[["n.c"]],
-        data = data_for_reg
-      )
-      metareg_escalc_data <- escalc_data
-      metareg_null_object <- metafor::rma(yi, vi, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = escalc_data, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data_for_reg$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data_for_reg, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_escalc = metareg_escalc_data,
       subgroup_col = subgroup_col, metareg_col = metareg_col, model_choice = model_choice,
       prediction_flag = prediction_flag, sm = params$sm, label_e = params$label_e, label_c = params$label_c,
       label_left = params$label_left, label_right = params$label_right, forest_cols = forest_cols
@@ -8212,7 +8208,7 @@ server <- function(input, output, session) {
 
     meta_object <- meta::metagen(
       TE = data[["TE"]], lower = data[["lower"]], upper = data[["upper"]],
-      data = data, studlab = data[["study"]],
+      data = data, studlab = data[["study"]], n.e = data[["n.e"]], n.c = data[["n.c"]],
       random = model_flags$random, common = model_flags$common,
       sm = params$sm, method.tau = params$method_tau,
       method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
@@ -8228,33 +8224,24 @@ server <- function(input, output, session) {
     if (nzchar(subgroup_col)) {
       subgroup_object <- meta::metagen(
         TE = data_for_reg[["TE"]], lower = data_for_reg[["lower"]], upper = data_for_reg[["upper"]],
-        data = data_for_reg, studlab = data_for_reg[["study"]],
+        data = data_for_reg, studlab = data_for_reg[["study"]], n.e = data_for_reg[["n.e"]], n.c = data_for_reg[["n.c"]],
         random = model_flags$random, common = model_flags$common,
         sm = params$sm, method.tau = params$method_tau,
         method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data_for_reg[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_df <- NULL
     if (nzchar(metareg_col)) {
-      metareg_df <- data.frame(
-        yi = meta_object$TE,
-        vi = meta_object$seTE^2,
-        easy_meta_metareg_covariate = data_for_reg$easy_meta_metareg_covariate
-      )
-      metareg_null_object <- metafor::rma(yi, vi, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data_for_reg$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data_for_reg, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_df = metareg_df,
       subgroup_col = subgroup_col, metareg_col = metareg_col, model_choice = model_choice,
       prediction_flag = prediction_flag, sm = params$sm, ratio_scale = ratio_scale,
       label_e = params$label_e, label_c = params$label_c, label_left = params$label_left,
@@ -8288,7 +8275,7 @@ server <- function(input, output, session) {
     ## The two sibling workflows (TE + CI, TE + seTE + CI) always passed it.
     meta_object <- meta::metagen(
       TE = data[["TE"]], seTE = data[["seTE"]],
-      data = data, studlab = data[["study"]],
+      data = data, studlab = data[["study"]], n.e = data[["n.e"]], n.c = data[["n.c"]],
       random = model_flags$random, common = model_flags$common,
       sm = params$sm, method.tau = params$method_tau,
       method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
@@ -8303,33 +8290,24 @@ server <- function(input, output, session) {
     if (nzchar(subgroup_col)) {
       subgroup_object <- meta::metagen(
         TE = data[["TE"]], seTE = data[["seTE"]],
-        data = data, studlab = data[["study"]],
+        data = data, studlab = data[["study"]], n.e = data[["n.e"]], n.c = data[["n.c"]],
         random = model_flags$random, common = model_flags$common,
         sm = params$sm, method.tau = params$method_tau,
         method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data_for_reg, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data_for_reg, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_df <- NULL
     if (nzchar(metareg_col)) {
-      metareg_df <- data.frame(
-        yi = meta_object$TE,
-        vi = meta_object$seTE^2,
-        easy_meta_metareg_covariate = data$easy_meta_metareg_covariate
-      )
-      metareg_null_object <- metafor::rma(yi, vi, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data_for_reg, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_df = metareg_df,
       subgroup_col = subgroup_col, metareg_col = metareg_col, model_choice = model_choice,
       prediction_flag = prediction_flag, sm = params$sm, label_e = params$label_e, label_c = params$label_c, label_left = params$label_left,
       label_right = params$label_right, ratio_scale = ratio_scale, forest_cols = forest_cols
@@ -8357,7 +8335,7 @@ server <- function(input, output, session) {
 
     meta_object <- meta::metagen(
       TE = data[["TE"]], seTE = data[["seTE"]], lower = data[["lower"]], upper = data[["upper"]],
-      data = data, studlab = data[["study"]],
+      data = data, studlab = data[["study"]], n.e = data[["n.e"]], n.c = data[["n.c"]],
       random = model_flags$random, common = model_flags$common,
       sm = params$sm, method.tau = params$method_tau,
       method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
@@ -8370,33 +8348,24 @@ server <- function(input, output, session) {
     if (nzchar(subgroup_col)) {
       subgroup_object <- meta::metagen(
         TE = data[["TE"]], seTE = data[["seTE"]], lower = data[["lower"]], upper = data[["upper"]],
-        data = data, studlab = data[["study"]],
+        data = data, studlab = data[["study"]], n.e = data[["n.e"]], n.c = data[["n.c"]],
         random = model_flags$random, common = model_flags$common,
         sm = params$sm, method.tau = params$method_tau,
         method.random.ci = params$method_random_ci, method.I2 = if (is.null(params$method_i2)) "Q" else params$method_i2,
         prediction = prediction_flag, method.predict = params$method_predict,
         transf = FALSE, subgroup = data[[subgroup_col]]
       )
-      subgroup_object <- attach_forest_columns(subgroup_object, data, forest_cols)
+      subgroup_object <- subgroup_i2_from_tau2(attach_forest_columns(subgroup_object, data, forest_cols))
     }
 
     metareg_object <- NULL
-    metareg_null_object <- NULL
-    metareg_df <- NULL
     if (nzchar(metareg_col)) {
-      metareg_df <- data.frame(
-        yi = meta_object$TE,
-        vi = meta_object$seTE^2,
-        easy_meta_metareg_covariate = data$easy_meta_metareg_covariate
-      )
-      metareg_null_object <- metafor::rma(yi, vi, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
-      metareg_object <- metafor::rma(yi, vi, mods = ~ easy_meta_metareg_covariate, data = metareg_df, method = resolve_rma_method(model_choice, params$method_tau))
+      metareg_object <- fit_metareg(meta_object, data$easy_meta_metareg_covariate, model_choice)
     }
 
     list(
       outcome_name = if (is.null(outcome_name)) params$outcome_name else outcome_name,
       data = data, meta = meta_object, subgroup = subgroup_object, metareg = metareg_object,
-      metareg_null = metareg_null_object, metareg_df = metareg_df,
       subgroup_col = subgroup_col, metareg_col = metareg_col, model_choice = model_choice,
       prediction_flag = prediction_flag, sm = params$sm, label_e = params$label_e, label_c = params$label_c, label_left = params$label_left,
       label_right = params$label_right, ratio_scale = ratio_scale, forest_cols = forest_cols
@@ -9135,8 +9104,10 @@ server <- function(input, output, session) {
     }
     cat(paste(diagnostic_bivariate_lines(result$bivariate), collapse = "\n"), "\n\n")
     if (!is.null(result$few_studies_warning)) cat(result$few_studies_warning, "\n\n")
-    cat("Model: bivariate binomial GLMM (lme4::glmer), as specified in the",
-        "Cochrane Handbook for DTA Reviews v2.0, chapter 10, appendix 5.\n\n")
+    if (!is.null(result$single_class_warning)) cat(result$single_class_warning, "\n\n")
+    cat("Model: bivariate binomial GLMM, as specified in the",
+        "Cochrane Handbook for DTA Reviews v2.0, chapter 10, appendix 5.",
+        "Fitted with lme4::glmer (Laplace approximation).\n\n")
     print(summary(result$bivariate$fit))
   })
 
@@ -10490,8 +10461,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
@@ -10847,8 +10820,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
@@ -11204,8 +11179,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
@@ -11429,8 +11406,10 @@ server <- function(input, output, session) {
       return()
     }
 
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
 
@@ -11724,8 +11703,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
@@ -11934,8 +11915,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
@@ -13050,8 +13033,10 @@ server <- function(input, output, session) {
       cat("Run the analysis to evaluate small-study effects.")
       return()
     }
-    if (nrow(result$data) < 10) {
-      cat("Egger test is usually recommended only when there are at least 10 studies.")
+    # The count is the studies the model pooled (result$meta$k), not the rows of
+    # the file: a study with no events in either arm, for example, drops out.
+    if (isTRUE(result$meta$k < 10)) {
+      cat(paste0("Egger test is usually recommended only when there are at least 10 studies; this analysis pooled ", result$meta$k, "."))
       return()
     }
     print_egger_test(result$meta)
